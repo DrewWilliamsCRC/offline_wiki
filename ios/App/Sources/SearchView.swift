@@ -10,18 +10,29 @@ struct Reading: Hashable {
 /// The search field and its results. With an empty field it lists instead the articles the reader
 /// saved and those read recently, each with how far it was read; a row is removed by swiping it,
 /// and the recent ones can be cleared all at once.
+///
+/// A split view: on an iPad the list is a sidebar beside the article, so that a search does not
+/// take the article off the screen; on an iPhone the two collapse into one screen after another,
+/// as before.
 struct SearchView: View {
     let library: Library
     @EnvironmentObject private var history: History
     @State private var query = ""
     @State private var results: [Library.Article] = []
     @State private var searched = ""          // the query `results` belongs to
-    @State private var stack: [Reading] = []
+    /// The article being read, if any: the split view's detail.
+    @State private var selection: Reading?
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.supportsMultipleWindows) private var supportsMultipleWindows
     @State private var started = false
     @State private var confirmingClear = false
     @EnvironmentObject private var downloads: Downloads
     @EnvironmentObject private var store: LibraryStore
+    /// This window's requests (a link, Spotlight), and those of Shortcuts and Siri, which the first
+    /// window to see one takes.
     @EnvironmentObject private var requests: Requests
+    @ObservedObject private var shared = Requests.shared
     /// Said in place of "No titles match." when the search was a wikipedia.org address.
     @State private var note: String?
     /// Articles whose opening paragraphs hold the words of `insideFor`, found when asked.
@@ -34,14 +45,14 @@ struct SearchView: View {
     private var wiki: Wiki { library.historyWiki }
 
     var body: some View {
-        NavigationStack(path: $stack) {
-            List {
+        NavigationSplitView {
+            List(selection: $selection) {
                 if let problem = library.indexProblem {
                     Text(problem).foregroundStyle(.secondary)
                 }
                 if trimmed.isEmpty {
                     Button("Random article") {
-                        if let article = library.randomArticle() { stack.append(Reading(article: article)) }
+                        if let article = library.randomArticle() { selection = Reading(article: article) }
                     }
                     let saved = history.saved(in: wiki)
                     if !saved.isEmpty {
@@ -93,9 +104,6 @@ struct SearchView: View {
             }
             .safeAreaInset(edge: .bottom) { age }
             .navigationTitle(library.wikiName)
-            .navigationDestination(for: Reading.self) { reading in
-                ArticleView(library: library, article: reading.article, position: reading.position, history: history)
-            }
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search titles")
             .autocorrectionDisabled()
             .textInputAutocapitalization(.never)
@@ -114,9 +122,19 @@ struct SearchView: View {
                 NavigationStack {
                     NearbyView(library: library) { article in
                         showingNearby = false
-                        stack = [Reading(article: article)]
+                        selection = Reading(article: article)
                     }
                 }
+            }
+        } detail: {
+            if let reading = selection {
+                NavigationStack {
+                    // A new article gets a new web view, not the last one's history.
+                    ArticleView(library: library, article: reading.article, position: reading.position, history: history)
+                }
+                .id(reading)
+            } else {
+                Text("Choose an article, or search for one.").foregroundStyle(.secondary)
             }
         }
         // Open where the app was left: on the article being read, as far down it as the reader was.
@@ -124,19 +142,37 @@ struct SearchView: View {
             if !started {
                 started = true
                 if history.reading, let last = history.latest(in: wiki) {
-                    stack = [Reading(article: last.article, position: last.position)]
+                    selection = Reading(article: last.article, position: last.position)
                 }
             }
             takeRequest() // one that came before there was a book to show
         }
-        .onChange(of: stack) { history.reading = !$0.isEmpty }
+        .onChange(of: selection) { reading in
+            history.reading = reading != nil
+            // On an iPad the search stays beside the article, with its results, but the keyboard
+            // goes, or it would cover the article's toolbar.
+            if reading != nil {
+                // A moment later, once the row's tap is over; the search field takes the keyboard back
+                // from a plain resignFirstResponder, so editing is ended for the whole window.
+                DispatchQueue.main.async {
+                    for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+                        scene.windows.forEach { $0.endEditing(true) }
+                    }
+                }
+            }
+        }
         .onChange(of: requests.pending) { _ in takeRequest() }
+        .onChange(of: shared.pending) { _ in takeRequest() }
     }
 
     private func takeRequest() {
-        guard let link = requests.pending else { return }
-        requests.pending = nil
-        act(on: link)
+        if let link = requests.pending {
+            requests.pending = nil
+            act(on: link)
+        } else if let link = shared.pending {
+            shared.pending = nil
+            act(on: link)
+        }
     }
 
     /// Shows what was asked for from outside the app, in place of whatever was on screen.
@@ -146,29 +182,35 @@ struct SearchView: View {
             // An article this copy lacks still opens, to the page that says so. One that has been
             // read or saved opens where the reader left it.
             let article = library.article(at: path) ?? Library.Article(title: path, path: path)
-            stack = [Reading(article: article, position: history.position(of: article.path, in: wiki))]
+            selection = Reading(article: article, position: history.position(of: article.path, in: wiki))
         case .title(let title):
             // The article with that title if there is one; otherwise the search, to choose from.
             let path = title.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: " ", with: "_")
             if library.article(at: path) != nil {
                 act(on: .article(path))
             } else {
-                stack = []
+                showSearch()
                 query = title
             }
         case .random:
-            if let article = library.randomArticle() { stack = [Reading(article: article)] }
+            if let article = library.randomArticle() { selection = Reading(article: article) }
         case .search(let words):
-            stack = []
+            showSearch()
             query = words
         case .wikipedia(let language, let path):
             if let mine = library.wiki, mine != Wiki(project: "wikipedia", language: language) {
-                stack = []
+                showSearch()
                 query = "https://\(language).wikipedia.org/wiki/\(path)" // the search says why it cannot open
             } else {
                 act(on: .article(path))
             }
         }
+    }
+
+    /// Brings the search into view: on an iPhone that closes the article; on an iPad the article
+    /// stays beside it.
+    private func showSearch() {
+        if sizeClass == .compact { selection = nil }
     }
 
     /// When this copy of the book was made, from its file's name: no network is needed to say so,
@@ -223,6 +265,12 @@ struct SearchView: View {
             .swipeActions {
                 if let remove {
                     Button(role: .destructive) { remove(article) } label: { Label("Remove", systemImage: "trash") }
+                }
+            }
+            // On an iPad, an article can have a window of its own.
+            .contextMenu {
+                if supportsMultipleWindows {
+                    Button { openWindow(value: article.path) } label: { Label("Open in New Window", systemImage: "rectangle.badge.plus") }
                 }
             }
         }

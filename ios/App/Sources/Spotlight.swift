@@ -16,6 +16,12 @@ enum Spotlight {
     private static var indexed: Set<String>?
     private static var pending: DispatchWorkItem?
 
+    /// The path of the article chosen in Spotlight, from what iOS hands the app for it.
+    nonisolated static func path(of activity: NSUserActivity) -> String? {
+        guard let path = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String, !path.isEmpty else { return nil }
+        return path
+    }
+
     /// Makes the index hold exactly `articles`, a moment later: the lists change with every
     /// article opened, and one update for a burst of changes is enough.
     static func show(_ articles: [Library.Article]) {

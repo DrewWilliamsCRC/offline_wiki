@@ -287,6 +287,10 @@ the Lock Screen: **Reading** shows the article you read last and how far along y
 its index are kept out of iCloud and computer backups: they would use tens of gigabytes there, and
 can be downloaded again.
 
+On an iPad the search and its lists sit in a sidebar beside the article, so a search does not
+take the article off the screen, and an article can have a window of its own (Open in New Window,
+in its menu or on a row of the lists).
+
 It passes its tests in the iPhone and iPad simulators against the full Wikipedia file, and runs on
 an iPhone with that file on board. `./wiki.sh` does not build or install it; the steps are by hand
 and need Xcode and XcodeGen.

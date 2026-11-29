@@ -39,7 +39,7 @@ final class WikisUITests: XCTestCase {
         // Just after a launch the first tap can land before the field takes it.
         if !app.keyboards.firstMatch.waitForExistence(timeout: 3) { field.tap() }
         field.typeText(text)
-        let row = app.staticTexts[title].firstMatch
+        let row = app.listRow(title)
         XCTAssertTrue(row.waitForExistence(timeout: 10), "no result \(title) for \(text)")
         row.tap()
         XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 15))
@@ -48,14 +48,14 @@ final class WikisUITests: XCTestCase {
 
     /// Back to the search screen, its field emptied, where the two lists are.
     private func backToLists() {
-        app.navigationBars.buttons.firstMatch.tap()
+        app.backToSearch()
         let field = app.searchFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         if field.buttons["Clear text"].exists { field.buttons["Clear text"].tap() }
         if app.buttons["Cancel"].exists { app.buttons["Cancel"].tap() }
     }
 
-    private func listed(_ title: String) -> Bool { app.cells.staticTexts[title].firstMatch.waitForExistence(timeout: 3) }
+    private func listed(_ title: String) -> Bool { app.listRow(title).waitForExistence(timeout: 3) }
 
     private func shot(_ name: String) {
         let image = XCUIScreen.main.screenshot()
@@ -122,7 +122,7 @@ final class WikisUITests: XCTestCase {
 
         // Tidy up: Wikivoyage's saved Paris, so that the next run starts as this one did.
         launch("wikivoyage_en_all_nopic")
-        app.cells.containing(.staticText, identifier: "Paris").firstMatch.swipeLeft()
+        app.listRow("Paris").swipeLeft()
         XCTAssertTrue(app.buttons["Remove"].waitForExistence(timeout: 10))
         app.buttons["Remove"].tap()
     }

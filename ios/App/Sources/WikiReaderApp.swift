@@ -8,7 +8,6 @@ struct WikiReaderApp: App {
     @StateObject private var store = LibraryStore()
     @StateObject private var history = History()
     @StateObject private var downloads = Downloads.shared
-    @StateObject private var requests = Requests.shared
 
     init() {
         ArticleView.adoptSystemTextSize()
@@ -20,8 +19,16 @@ struct WikiReaderApp: App {
                 .environmentObject(store)
                 .environmentObject(history)
                 .environmentObject(downloads)
-                .environmentObject(requests)
         }
+        // An article in a window of its own, on an iPad (Open in New Window), by its path. A link
+        // or a Spotlight result never makes one: they go to the search (see RootView).
+        WindowGroup("Article", for: String.self) { $path in
+            ArticleWindow(path: path)
+                .environmentObject(store)
+                .environmentObject(history)
+                .environmentObject(downloads)
+        }
+        .handlesExternalEvents(matching: [])
     }
 }
 
@@ -30,41 +37,26 @@ struct RootView: View {
     @EnvironmentObject private var store: LibraryStore
     @EnvironmentObject private var history: History
     @EnvironmentObject private var downloads: Downloads
-    @EnvironmentObject private var requests: Requests
-    @Environment(\.scenePhase) private var scenePhase
+    /// What was asked of this window from outside: a link or Spotlight, which iOS sends to one
+    /// window. (What Shortcuts and Siri ask goes to `Requests.shared`, for whichever window takes it.)
+    @StateObject private var requests = Requests()
     /// The reader's theme, chosen in the article menu: the app around the article follows it.
     @AppStorage("theme") private var theme = Theme.system
-
-    private var library: Library? {
-        if case .ready(let library) = store.state { return library }
-        return nil
-    }
 
     var body: some View {
         Group {
             switch store.state {
             case .ready(let library):
                 // A different file gets a new search screen, not the old one's articles.
-                SearchView(library: library).id(library.stamp)
+                SearchView(library: library).id(library.stamp).environmentObject(requests)
             case .missing(let reason):
                 SetupView(reason: reason)
             }
         }
-        // Files arrive, and are replaced, while the app is in the background. So it lets go of
-        // them on the way out and looks again when it comes forward. The widgets are told what was
-        // read on the way out, and get new articles to discover on the way back (`WidgetUpdates`).
-        .onChange(of: scenePhase) { phase in
-            switch phase {
-            case .active:
-                store.reload()
-                if let library { WidgetUpdates.appCameForward(library: library) }
-            case .background:
-                history.save()
-                WidgetUpdates.appLeft(library: library, history: history)
-                store.suspend()
-            default: break
-            }
-        }
+        .modifier(HoldsFiles())
+        // Links and Spotlight's results come here, and bring this window forward, even when an
+        // article window is in front: that one has nothing to search with, and would drop them.
+        .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
         // A first Wikipedia that has just arrived is opened at once, in place of the downloads
         // screen. One that arrives while another is open waits for the reader to choose Open, so
         // as not to pull them out of it. The open book's own words and places (Add) are taken up
@@ -86,7 +78,7 @@ struct RootView: View {
         }
         // An article chosen in the device's search (see Spotlight), by its path.
         .onContinueUserActivity(CSSearchableItemActionType) { activity in
-            guard let path = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String, !path.isEmpty else { return }
+            guard let path = Spotlight.path(of: activity) else { return }
             downloads.showing = false
             requests.pending = .article(path)
         }
@@ -128,5 +120,90 @@ struct SetupView: View {
             if case .success(let folder) = result { store.choose(folder: folder) }
         }
 
+    }
+}
+
+/// Lets go of Wikipedia's files once every window of the app is out of sight, and looks for them
+/// again as one comes forward. Files arrive, and are replaced, while the app is in the background;
+/// a deleted file that is still open keeps its space. With several windows (on an iPad), one
+/// going to the background must not close the files under another still on screen. The widgets
+/// are told what was read on the way out, and get new articles to discover on the way back
+/// (`WidgetUpdates`).
+struct HoldsFiles: ViewModifier {
+    @EnvironmentObject private var store: LibraryStore
+    @EnvironmentObject private var history: History
+    @Environment(\.scenePhase) private var scenePhase
+
+    func body(content: Content) -> some View {
+        content.onChange(of: scenePhase) { phase in
+            switch phase {
+            case .active:
+                store.reload()
+                if case .ready(let library) = store.state { WidgetUpdates.appCameForward(library: library) }
+            case .background:
+                history.save()
+                let shown = UIApplication.shared.connectedScenes.contains {
+                    $0.activationState == .foregroundActive || $0.activationState == .foregroundInactive
+                }
+                if !shown {
+                    // Before the files go: it reads the opening of the last article read.
+                    var library: Library?
+                    if case .ready(let open) = store.state { library = open }
+                    WidgetUpdates.appLeft(library: library, history: history)
+                    store.suspend()
+                }
+            default: break
+            }
+        }
+    }
+}
+
+/// An article in a window of its own: Open in New Window, on an iPad.
+struct ArticleWindow: View {
+    let path: String?
+    @EnvironmentObject private var store: LibraryStore
+    @EnvironmentObject private var history: History
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        Group {
+            if case .ready(let library) = store.state, let path {
+                let article = library.article(at: path) ?? Library.Article(title: path, path: path)
+                NavigationStack {
+                    ArticleView(library: library, article: article, position: history.position(of: article.path, in: library.historyWiki), history: history)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) { CloseWindowButton() }
+                        }
+                }
+                .id(library.stamp + "\u{0}" + path)
+            } else {
+                Text("No Wikipedia is open.").foregroundStyle(.secondary)
+            }
+        }
+        .modifier(HoldsFiles())
+        // Links and Spotlight's results go to a search window (RootView), never here.
+        .handlesExternalEvents(preferring: [], allowing: [])
+        // But iOS hands Spotlight's result to the window in front all the same (it has no address
+        // to match). Passed on as the app's own link, it goes where links go.
+        .onContinueUserActivity(CSSearchableItemActionType) { activity in
+            guard let path = Spotlight.path(of: activity), let link = WidgetFeed.link(to: path) else { return }
+            openURL(link)
+        }
+    }
+}
+
+/// Closes the window it is in: an article window, which otherwise stays (and comes back at the next
+/// launch) until closed from the app switcher. iOS 16 has no way to, so it shows nothing there.
+struct CloseWindowButton: View {
+    var body: some View {
+        if #available(iOS 17, *) { Closer() }
+    }
+
+    @available(iOS 17, *)
+    private struct Closer: View {
+        @Environment(\.dismissWindow) private var dismissWindow
+        var body: some View {
+            Button { dismissWindow() } label: { Label("Close Window", systemImage: "xmark") }
+        }
     }
 }

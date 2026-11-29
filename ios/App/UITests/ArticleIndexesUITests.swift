@@ -34,7 +34,7 @@ final class ArticleIndexesUITests: XCTestCase {
         XCTAssertTrue(ask.waitForExistence(timeout: 10), "no way to search inside articles")
         ask.tap()
         XCTAssertTrue(app.staticTexts["Inside articles"].exists || app.staticTexts["INSIDE ARTICLES"].exists)
-        let kyoto = app.cells.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Kyoto'")).firstMatch
+        let kyoto = app.listRow(beginningWith: "Kyoto")
         XCTAssertTrue(kyoto.waitForExistence(timeout: 10), "Kyoto's articles were not found by their words")
         shot("indexes-1-inside")
     }

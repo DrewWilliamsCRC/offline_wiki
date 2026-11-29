@@ -32,7 +32,7 @@ final class WikiReaderUITests: XCTestCase {
         // Typing part of a title lists the article, well-known ones first.
         field.tap()
         field.typeText("photosyn")
-        let result = app.staticTexts["Photosynthesis"]
+        let result = listRow("Photosynthesis")
         XCTAssertTrue(result.waitForExistence(timeout: 10), "no Photosynthesis result")
         shot("02-results")
 
@@ -60,12 +60,12 @@ final class WikiReaderUITests: XCTestCase {
         app.buttons["Smaller text"].tap()
 
         // Leaving the article returns to the search screen, which now remembers both articles.
-        app.navigationBars.buttons.firstMatch.tap()
+        backToSearch()
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         field.tap()
         field.buttons["Clear text"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Recently read"].waitForExistence(timeout: 10), "no reading history")
-        XCTAssertTrue(app.staticTexts["Algae"].exists)
+        XCTAssertTrue(listRow("Algae").exists)
         shot("06-recently-read")
     }
 
@@ -75,10 +75,10 @@ final class WikiReaderUITests: XCTestCase {
         field.tap()
         field.typeText("usa")
         // "USA" is another name for the United States article; the list says which name matched.
-        XCTAssertTrue(app.staticTexts["United States"].waitForExistence(timeout: 10), "USA did not find United States")
+        XCTAssertTrue(listRow("United States").waitForExistence(timeout: 10), "USA did not find United States")
         XCTAssertTrue(app.staticTexts["also: USA"].exists)
         shot("07-other-name")
-        app.staticTexts["United States"].tap()
+        listRow("United States").tap()
         XCTAssertTrue(app.navigationBars["United States"].waitForExistence(timeout: 30), "the article did not open")
         shot("08-large-article")
     }
@@ -88,7 +88,7 @@ final class WikiReaderUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 15))
         field.tap()
         field.typeText("paris")
-        let result = app.staticTexts["Paris"].firstMatch
+        let result = listRow("Paris")
         XCTAssertTrue(result.waitForExistence(timeout: 10))
         result.tap()
         // The infobox is shown...
@@ -110,7 +110,7 @@ final class WikiReaderUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 15))
         field.tap()
         field.typeText("photosyn")
-        let result = app.staticTexts["Photosynthesis"]
+        let result = listRow("Photosynthesis")
         XCTAssertTrue(result.waitForExistence(timeout: 10))
         result.tap()
         let web = app.webViews.firstMatch
@@ -149,7 +149,7 @@ final class WikiReaderUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 15))
         field.tap()
         field.typeText("photosyn")
-        let result = app.staticTexts["Photosynthesis"]
+        let result = listRow("Photosynthesis")
         XCTAssertTrue(result.waitForExistence(timeout: 10))
         result.tap()
         XCTAssertTrue(app.webViews.firstMatch.staticTexts["Photosynthesis"].waitForExistence(timeout: 20), "the article did not load")
@@ -180,19 +180,21 @@ final class WikiReaderUITests: XCTestCase {
         shot("14-reopened")
 
         // The list of recent articles says how far each was read, and opens one at that place.
-        app.navigationBars.buttons.firstMatch.tap()
+        backToSearch()
         XCTAssertTrue(app.staticTexts["Recently read"].waitForExistence(timeout: 10), "no reading history")
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", "% read")).firstMatch.exists,
                       "the list does not say how far the article was read")
         shot("15-how-far")
-        app.staticTexts["Photosynthesis"].firstMatch.tap()
+        listRow("Photosynthesis").tap()
         waitUntilOnScreen(heading())
         // The title bar still names the article once the page has loaded. (The web view sometimes
         // reports a page finished before it knows its title, which used to blank the bar.)
         XCTAssertTrue(app.navigationBars["Photosynthesis"].waitForExistence(timeout: 20), "the title bar lost the article's name")
 
-        // Left at the search screen, the app starts there.
-        app.navigationBars.buttons.firstMatch.tap()
+        // Left at the search screen, the app starts there. (On an iPad the search is beside the
+        // article, so there is no such state.)
+        guard UIDevice.current.userInterfaceIdiom != .pad else { return }
+        backToSearch()
         XCTAssertTrue(app.staticTexts["Recently read"].waitForExistence(timeout: 10))
         sleep(1)
         app.terminate()
@@ -268,7 +270,7 @@ final class WikiReaderUITests: XCTestCase {
         XCTAssertTrue(age.waitForExistence(timeout: 10), "the search screen does not say how old the copy is")
         field.tap()
         field.typeText("paris")
-        XCTAssertTrue(app.staticTexts["Paris"].waitForExistence(timeout: 10))
+        XCTAssertTrue(listRow("Paris").waitForExistence(timeout: 10))
         XCTAssertFalse(age.exists, "the age shows over search results")
     }
 
@@ -326,7 +328,7 @@ final class WikiReaderUITests: XCTestCase {
         app.buttons["Save"].tap()
 
         // Back at the search screen with its field empty, both lists show it.
-        app.navigationBars.buttons.firstMatch.tap()
+        backToSearch()
         let field = app.searchFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         field.tap()
@@ -344,15 +346,15 @@ final class WikiReaderUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", "% read")).firstMatch.exists,
                       "the saved article lost how far it was read")
         shot("21-cleared")
-        app.staticTexts["Photosynthesis"].firstMatch.tap()
+        listRow("Photosynthesis").tap()
         expectation(for: NSPredicate(format: "isHittable == true"), evaluatedWith: heading)
         waitForExpectations(timeout: 20)
 
         // Opened again, it is a recent one too. Swiping removes it from each list in turn.
-        app.navigationBars.buttons.firstMatch.tap()
+        backToSearch()
         XCTAssertTrue(app.staticTexts["Recently read"].waitForExistence(timeout: 10))
         func swipeAway() {
-            app.cells.containing(.staticText, identifier: "Photosynthesis").firstMatch.swipeLeft()
+            listRow("Photosynthesis").swipeLeft()
             XCTAssertTrue(app.buttons["Remove"].waitForExistence(timeout: 10), "a row cannot be swiped away")
             app.buttons["Remove"].tap()
         }
@@ -361,7 +363,7 @@ final class WikiReaderUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Recently read"].exists, "removing a saved article emptied Recently read")
         swipeAway()
         XCTAssertFalse(app.staticTexts["Recently read"].waitForExistence(timeout: 3), "the recent article was not removed")
-        XCTAssertFalse(app.staticTexts["Photosynthesis"].exists)
+        XCTAssertFalse(listRow("Photosynthesis").exists)
     }
 
     /// With more than one copy of Wikipedia on the device, the biggest is read unless the reader
@@ -393,13 +395,13 @@ final class WikiReaderUITests: XCTestCase {
         field.tap()
         field.typeText("https://en.m.wikipedia.org/wiki/USA")
         // A redirect: the list says which name the address used, as for a search.
-        XCTAssertTrue(app.staticTexts["United States"].waitForExistence(timeout: 10), "the address did not find its article")
+        XCTAssertTrue(listRow("United States").waitForExistence(timeout: 10), "the address did not find its article")
         XCTAssertTrue(app.staticTexts["also: USA"].exists)
         shot("23-address")
-        app.staticTexts["United States"].tap()
+        listRow("United States").tap()
         XCTAssertTrue(app.navigationBars["United States"].waitForExistence(timeout: 30), "the article did not open")
 
-        app.navigationBars.buttons.firstMatch.tap()
+        backToSearch()
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         field.tap()
         field.buttons["Clear text"].firstMatch.tap()
@@ -407,7 +409,7 @@ final class WikiReaderUITests: XCTestCase {
         // Letters outside ASCII, as an address copied from a page's text can have them.
         field.typeText("https://en.wikipedia.org/wiki/Zürich")
         // English Wikipedia calls it Zurich; "Zürich" is another name for it.
-        XCTAssertTrue(app.staticTexts["Zurich"].waitForExistence(timeout: 10), "an address with an accented letter did not find its article")
+        XCTAssertTrue(listRow("Zurich").waitForExistence(timeout: 10), "an address with an accented letter did not find its article")
         XCTAssertTrue(app.staticTexts["also: Zürich"].exists)
         field.buttons["Clear text"].firstMatch.tap()
         field.tap()
@@ -426,7 +428,7 @@ final class WikiReaderUITests: XCTestCase {
 
         // From inside an article, a search replaces it.
         app.open(URL(string: "wikireader://search?q=algae")!)
-        XCTAssertTrue(app.staticTexts["Algae"].waitForExistence(timeout: 15), "a search address did not search")
+        XCTAssertTrue(listRow("Algae").waitForExistence(timeout: 15), "a search address did not search")
         XCTAssertEqual(app.searchFields.firstMatch.value as? String, "algae")
 
         let address = "https://en.wikipedia.org/wiki/Capital_city".addingPercentEncoding(withAllowedCharacters: .alphanumerics)!
@@ -492,7 +494,7 @@ final class WikiReaderUITests: XCTestCase {
 
         // No article is called this, so the search shows what there is.
         app.open(URL(string: "wikireader://open?title=photosyn")!)
-        XCTAssertTrue(app.staticTexts["Photosynthesis"].waitForExistence(timeout: 15), "a title with no article did not search")
+        XCTAssertTrue(listRow("Photosynthesis").waitForExistence(timeout: 15), "a title with no article did not search")
         XCTAssertEqual(app.searchFields.firstMatch.value as? String, "photosyn")
 
         app.open(URL(string: "wikireader://random")!)
@@ -505,7 +507,7 @@ final class WikiReaderUITests: XCTestCase {
         sleep(5) // the device's index is brought in step a moment after the lists change
         // Left in the background rather than ended: started again from the search, it would not
         // have the test's WIKI_DIR, and so no Wikipedia to show.
-        app.navigationBars.buttons.firstMatch.tap()
+        backToSearch()
         XCUIDevice.shared.press(.home)
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         // The Home Screen is up once its icons are. (An iPhone's also has a Search button; an iPad's not.)
@@ -621,13 +623,135 @@ final class WikiReaderUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Pause"].waitForExistence(timeout: 3), "stopping left the controls up")
     }
 
+    /// On an iPad the search is a sidebar beside the article: a new search lists its results without
+    /// taking the article off the screen.
+    func testSidebarKeepsTheArticleWhileSearching() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "only an iPad has the sidebar")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        addTeardownBlock { XCUIDevice.shared.orientation = .portrait }
+        _ = openArticle(typing: "photosyn", choosing: "Photosynthesis")
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.isHittable, "the search is not beside the article")
+        field.tap()
+        field.buttons["Clear text"].firstMatch.tap()
+        field.tap()
+        field.typeText("algae")
+        XCTAssertTrue(listRow("Algae").waitForExistence(timeout: 10), "the search found nothing")
+        XCTAssertTrue(app.navigationBars["Photosynthesis"].exists, "searching took the article off the screen")
+        shot("31-sidebar")
+        listRow("Algae").tap()
+        XCTAssertTrue(app.navigationBars["Algae"].waitForExistence(timeout: 20), "the result did not open beside the search")
+    }
+
+    /// On an iPad an article can have a window of its own.
+    func testOpenInNewWindow() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "only an iPad has more than one window")
+        _ = openArticle(typing: "photosyn", choosing: "Photosynthesis")
+        let before = app.windows.count
+        app.buttons["More"].tap()
+        XCTAssertTrue(app.buttons["Open in New Window"].waitForExistence(timeout: 10), "the menu has no Open in New Window")
+        app.buttons["Open in New Window"].tap()
+        sleep(3)
+        shot("32-new-window")
+        print("WINDOWS before \(before) after \(app.windows.count)")
+        XCTAssertTrue(app.navigationBars["Photosynthesis"].waitForExistence(timeout: 20), "the new window does not show the article")
+        XCTAssertFalse(app.searchFields.firstMatch.isHittable, "the article did not open in a window of its own")
+        // Closed again, or iPadOS would bring it back in front at the next launch.
+        app.buttons["Close Window"].tap()
+        XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: 15), "closing the window did not go back to the search")
+    }
+
+    /// A link from outside (a widget's tap, another app) and an article chosen in Spotlight still
+    /// open while an article window is in front: they go to the search's window and bring it
+    /// forward, as the article window has nothing to search with. Each asks for an article that
+    /// only the search's window could be showing (iPadOS 26 can show both windows at once).
+    func testLinksReachTheSearchFromAnArticleWindow() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "only an iPad has more than one window")
+        guard #available(iOS 16.4, *) else { throw XCTSkip("opening an address from a test needs iOS 16.4") }
+        // Oxygen read first, for Spotlight to find below.
+        app.open(URL(string: "wikireader://article/Oxygen")!)
+        XCTAssertTrue(app.navigationBars["Oxygen"].waitForExistence(timeout: 20), "the link did not open")
+        _ = openArticle(typing: "photosyn", choosing: "Photosynthesis")
+        app.buttons["More"].tap()
+        XCTAssertTrue(app.buttons["Open in New Window"].waitForExistence(timeout: 10))
+        app.buttons["Open in New Window"].tap()
+        XCTAssertTrue(app.buttons["Close Window"].waitForExistence(timeout: 20), "no article window")
+
+        app.open(URL(string: "wikireader://article/Algae")!)
+        XCTAssertTrue(app.navigationBars["Algae"].waitForExistence(timeout: 20), "the link was lost in the article window")
+        waitUntilHittable(app.searchFields.firstMatch)
+        shot("36-link-from-article-window")
+
+        // The article window in front again: opening the same article brings it back, not a second one.
+        bringBackArticleWindow()
+        sleep(3) // for Spotlight, which is told of the articles read a moment after
+
+        XCUIDevice.shared.press(.home)
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        XCTAssertTrue(springboard.icons.firstMatch.waitForExistence(timeout: 10), "the Home Screen did not appear")
+        sleep(1)
+        let from = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.62))
+        from.press(forDuration: 0.05, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)))
+        let spotlight = XCUIApplication(bundleIdentifier: "com.apple.Spotlight")
+        let results = spotlight.wait(for: .runningForeground, timeout: 5) ? spotlight : springboard
+        sleep(2)
+        results.typeText("Oxygen")
+        let result = results.cells.matching(NSPredicate(format: "label == %@", "Oxygen, Wiki Reader")).firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 20), "the search found no article from Wiki Reader")
+        if !result.isHittable { results.swipeUp() }
+        result.tap()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 20), "the app did not open")
+        let oxygen = app.navigationBars["Oxygen"].waitForExistence(timeout: 20)
+        sleep(1)
+        shot("37-spotlight-from-article-window")
+        XCTAssertTrue(oxygen, "Spotlight's article was lost in the article window")
+
+        // Closed, or iPadOS would bring it back at the next launch.
+        bringBackArticleWindow()
+        app.buttons["Close Window"].tap()
+        XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: 15), "closing the window did not go back to the search")
+    }
+
+    /// Waits for a window that has just come forward to be drawn and take taps: its elements are
+    /// there a moment before that.
+    private func waitUntilHittable(_ element: XCUIElement, timeout: TimeInterval = 30) {
+        let hittable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: element)
+        _ = XCTWaiter().wait(for: [hittable], timeout: timeout)
+    }
+
+    /// Brings Photosynthesis's article window in front, from its row in Recently read.
+    private func bringBackArticleWindow() {
+        backToSearch()
+        waitUntilHittable(app.searchFields.firstMatch)
+        // The one that can be tapped: with both windows on screen, the article window's title is
+        // a button of the same name.
+        let rows = app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", "Photosynthesis", "Photosynthesis, "))
+        var row: XCUIElement?
+        for _ in 0..<20 where row == nil {
+            row = rows.allElementsBoundByIndex.first { $0.isHittable }
+            if row == nil { sleep(1) }
+        }
+        guard let row else { return XCTFail("Photosynthesis is not in Recently read") }
+        row.press(forDuration: 1.2)
+        XCTAssertTrue(app.buttons["Open in New Window"].waitForExistence(timeout: 10), "the row has no Open in New Window")
+        app.buttons["Open in New Window"].tap()
+        XCTAssertTrue(app.buttons["Close Window"].waitForExistence(timeout: 20), "the article window did not come back")
+        XCTAssertTrue(app.navigationBars["Photosynthesis"].exists)
+        sleep(1)
+        shot("38-article-window-again")
+    }
+
+    /// See ListRows.swift: the lists' rows are buttons, and on an iPad the search is a sidebar.
+    private func backToSearch() { app.backToSearch() }
+    private func listRow(_ title: String) -> XCUIElement { app.listRow(title) }
+
     /// Searches for `query`, opens the result titled `title`, and returns the article's heading.
     private func openArticle(typing query: String, choosing title: String) -> XCUIElement {
         let field = app.searchFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 15))
         field.tap()
         field.typeText(query)
-        let result = app.staticTexts[title]
+        let result = listRow(title)
         XCTAssertTrue(result.waitForExistence(timeout: 10), "no \(title) result")
         result.tap()
         let heading = app.webViews.firstMatch.staticTexts[title].firstMatch
@@ -645,7 +769,7 @@ final class WikiReaderUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 15))
         field.tap()
         field.typeText("nvidia")
-        let result = app.staticTexts["Nvidia"]
+        let result = listRow("Nvidia")
         XCTAssertTrue(result.waitForExistence(timeout: 10))
         result.tap()
         XCTAssertTrue(app.navigationBars["Nvidia"].waitForExistence(timeout: 20))

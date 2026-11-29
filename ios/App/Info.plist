@@ -49,6 +49,12 @@
 	<array>
 		<string>audio</string>
 	</array>
+	<!-- More than one window on an iPad: Open in New Window, and the system's own. -->
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<true/>
+	</dict>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UISupportedInterfaceOrientations</key>
