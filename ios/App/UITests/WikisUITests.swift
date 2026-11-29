@@ -165,7 +165,11 @@ final class WikisUITests: XCTestCase {
             for _ in 0..<4 where !found.exists { app.swipeUp() }
             XCTAssertTrue(found.waitForExistence(timeout: 10), "no heading \(heading)")
         }
-        XCTAssertTrue(app.staticTexts["All of English Wiktionary"].exists)
+        // The last heading can be at the sheet's bottom edge with its book still below it, unmade
+        // (an iPad's sheet is short; the list makes only the rows on screen).
+        let wiktionary = app.staticTexts["All of English Wiktionary"]
+        for _ in 0..<4 where !wiktionary.exists { app.swipeUp() }
+        XCTAssertTrue(wiktionary.exists, "no Wiktionary under its heading")
         shot("wikis-4-downloads")
     }
 }
