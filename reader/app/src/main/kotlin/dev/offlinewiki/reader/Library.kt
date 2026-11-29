@@ -129,8 +129,8 @@ class Library private constructor(private val folder: Folder, private val doc: F
     /** Whether this copy can be searched by the words of its articles: their index is beside it. */
     val hasWords: Boolean get() = runCatching { read { it.words != null } }.getOrDefault(false)
 
-    /** Whether this copy knows where its articles are: their places are beside it. */
-    val hasPlaces: Boolean get() = runCatching { read { it.places != null } }.getOrDefault(false)
+    /** Whether this copy knows where its articles are: their places are beside it, and hold some. (A dictionary's hold none.) */
+    val hasPlaces: Boolean get() = runCatching { read { (it.places?.count ?: 0) > 0 } }.getOrDefault(false)
 
     /** Up to [limit] articles whose title and opening paragraphs hold every word of [query], best first. */
     fun searchWords(query: String, limit: Int, cancelled: () -> Boolean): List<Article> = read { f ->

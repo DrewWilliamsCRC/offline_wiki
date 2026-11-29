@@ -243,16 +243,16 @@ class MainActivity : Activity() {
         }
         val screen = search ?: return
         val library = library ?: return
-        screen.showNearby(emptyList(), "Finding where you are…")
+        val ticket = screen.beginNearby()
         Where.find(this) { location, why ->
             if (search !== screen) return@find
             if (location == null) {
-                screen.showNearby(emptyList(), why)
+                screen.showNearby(ticket, emptyList(), why)
                 return@find
             }
             thread(name = "nearby") {
                 val found = runCatching { library.nearby(location.latitude, location.longitude, 60) }.getOrDefault(emptyList())
-                runOnUiThread { if (search === screen) screen.showNearby(found) }
+                runOnUiThread { if (search === screen) screen.showNearby(ticket, found) }
             }
         }
     }
@@ -264,8 +264,7 @@ class MainActivity : Activity() {
         if (Where.allowed(this)) {
             nearby()
         } else {
-            search?.showNearby(
-                emptyList(),
+            search?.beginNearby(
                 "Wiki Reader may not use this device's location, so it cannot list what is near. It can be allowed in Settings, Apps, Wiki Reader, Permissions.",
             )
         }
@@ -277,8 +276,9 @@ class MainActivity : Activity() {
         screen.close()
         downloads = null
         // Beneath it is either a library or the notice that there is none; for the notice, look
-        // again, in case a download has arrived.
-        if (search == null) start()
+        // again, in case a download has arrived. A library whose files have changed (its words and
+        // places added) is opened again with them.
+        if (search == null || Library.changed(this)) start()
     }
 
     private fun showSearch() {

@@ -77,6 +77,17 @@ final class LibraryStore: ObservableObject {
         state = .missing(problem)
     }
 
+    /// Opens the book that is open again if its files have changed since (its words or places
+    /// have arrived), without looking for another book to read instead.
+    func reopenIfChanged() {
+        guard let library else { return }
+        let stamp = LibraryStore.stamp(of: library.url)
+        guard stamp != library.stamp, FileManager.default.fileExists(atPath: library.url.path),
+              let fresh = try? Library(zim: library.url, stamp: stamp) else { return }
+        library.release()
+        state = .ready(fresh)
+    }
+
     /// Reads `book` from now on, in place of the biggest, for as long as it is here.
     func open(book: String) {
         UserDefaults.standard.set(book, forKey: LibraryStore.preferredKey)

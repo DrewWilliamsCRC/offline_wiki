@@ -122,8 +122,9 @@ final class Library {
     /// Whether this copy can be searched by the words of its articles: their index is beside it.
     var hasWords: Bool { (try? open())?.words != nil }
 
-    /// Whether this copy knows where its articles are: their places are beside it.
-    var hasPlaces: Bool { (try? open())?.places != nil }
+    /// Whether this copy knows where its articles are: their places are beside it, and hold some.
+    /// (A dictionary's hold none.)
+    var hasPlaces: Bool { ((try? open())?.places?.count ?? 0) > 0 }
 
     /// Up to `limit` articles whose title and opening paragraphs hold every word of `query`, best first.
     func searchWords(_ query: String, limit: Int) -> [Article] {

@@ -203,9 +203,20 @@ class SearchScreen(
         }
     }
 
+    /**
+     * Says that Nearby is finding where the reader is. The ticket it returns goes back to
+     * [showNearby], which shows nothing if the reader has typed since: finding the location can
+     * take half a minute.
+     */
+    fun beginNearby(why: String = "Finding where you are…"): Int {
+        val ticket = ++generation
+        display(emptyList(), why)
+        return ticket
+    }
+
     /** What Nearby found, or why it found nothing, in place of the list until something is typed. */
-    fun showNearby(places: List<Library.Nearby>, why: String? = null) {
-        generation++
+    fun showNearby(ticket: Int, places: List<Library.Nearby>, why: String? = null) {
+        if (ticket != generation) return
         val found = places.map { Row(it.article.title, it.article.path, Where.distance(it.meters)) }
         display(found, why ?: if (found.isEmpty()) "Nothing in this copy is within 200 km of you." else "Nearby")
     }

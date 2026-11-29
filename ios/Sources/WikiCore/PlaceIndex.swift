@@ -22,7 +22,7 @@ public final class PlaceIndex {
 
     public static let magic: UInt32 = 0x4C50_5257 // "WRPL"
     public static let version: UInt32 = 1
-    static let headerSize = 48
+    public static let headerSize = 48
     static let record = 16
     public static let cell = 0.1
     static let rows = 1800
@@ -96,7 +96,7 @@ public final class PlaceIndex {
     }
 
     /// Up to `limit` articles within `maxMeters` of the place, nearest first; of two as near, the
-    /// one first in the file.
+    /// one with the lower ZIM entry index.
     public func nearest(latitude: Double, longitude: Double, limit: Int, maxMeters: Double = PlaceIndex.maxMeters) -> [Place] {
         guard limit > 0, count > 0 else { return [] }
         var found: [Place] = [] // kept sorted, nearest first

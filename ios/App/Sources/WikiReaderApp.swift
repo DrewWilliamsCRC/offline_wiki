@@ -67,11 +67,14 @@ struct RootView: View {
         }
         // A first Wikipedia that has just arrived is opened at once, in place of the downloads
         // screen. One that arrives while another is open waits for the reader to choose Open, so
-        // as not to pull them out of it.
+        // as not to pull them out of it. The open book's own words and places (Add) are taken up
+        // at once, by opening the same book again.
         .onChange(of: downloads.arrivals) { _ in
             if case .missing = store.state {
                 store.reload()
                 if case .ready = store.state { downloads.showing = false }
+            } else {
+                store.reopenIfChanged()
             }
         }
         // An article or a search asked for from outside (see Link). The search screen acts on it,

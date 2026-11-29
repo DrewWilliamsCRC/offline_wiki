@@ -203,7 +203,7 @@ class DownloadScreen(
             // A book that is here but for its words and places: readable, with those still to add.
             Downloads.lacksOnlyExtras(book) && !(mine && (Downloads.running || status!!.problem != null)) ->
                 Look(
-                    "On this device: $snapshot. Searching inside articles and Nearby can be added: ${Downloads.gb(Downloads.extrasToGo(book))}.",
+                    "On this device: $snapshot. Searching inside articles${if (Downloads.offersNearby(book)) " and Nearby" else ""} can be added: ${Downloads.gb(Downloads.extrasToGo(book))}.",
                     if (Downloads.running) null else "Add",
                     if (Downloads.running) null else "Delete",
                 )

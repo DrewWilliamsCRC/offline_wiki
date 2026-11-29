@@ -77,7 +77,7 @@ class PlaceIndex(private val channel: FileChannel, private val name: String) : C
 
     /**
      * Up to [limit] articles within [maxMeters] of the place, nearest first; of two as near, the
-     * one first in the file.
+     * one with the lower ZIM entry index.
      */
     fun nearest(latitude: Double, longitude: Double, limit: Int, maxMeters: Double = MAX_METERS): List<Place> {
         if (limit <= 0 || count == 0) return emptyList()
