@@ -25,7 +25,7 @@ trap '[ -z "$server" ] || { kill "$server" && wait "$server"; } 2> /dev/null || 
 book=wikipedia_en_test
 zims="$work/data/zim"
 device="$work/device"
-kiwix="$work/kiwix"
+kiwix="$work/kiwix/wikipedia" # "Kiwix" has a folder for each project, as Kiwix does
 mkdir -p "$zims" "$work/data/app" "$device/Download" "$device/Wikipedia" "$device/Books" "$kiwix" "$work/bin" "$work/Downloads"
 for tool in mtp-detect mtp-folders mtp-files mtp-delfile mtp-sendfile mtp-getfile; do
   ln -s "$root/ci/fake-mtp.sh" "$work/bin/$tool"
@@ -55,26 +55,28 @@ esac
 EOF
 chmod +x "$work/bin/gh"
 
-# "Kiwix": a folder served over HTTP, whose listing links to each file as Kiwix's does.
-publish() { # $1 = snapshot name; the file, its checksum and its metalink
-  local name="$1" size hash
-  cp "$source_zim" "$kiwix/$name"
-  size="$(stat -f %z "$kiwix/$name")"
-  hash="$(shasum -a 256 "$kiwix/$name" | cut -d' ' -f1)"
-  echo "$hash  $name" > "$kiwix/$name.sha256"
-  cat > "$kiwix/$name.meta4" << EOF
+# "Kiwix": a folder served over HTTP, with a folder for each project (wikipedia, wikivoyage, ...),
+# whose listing links to each file as Kiwix's does.
+publish() { # $1 = snapshot name; the file, its checksum and its metalink, in its project's folder
+  local name="$1" dir="$work/kiwix/${1%%_*}" size hash
+  mkdir -p "$dir"
+  cp "$source_zim" "$dir/$name"
+  size="$(stat -f %z "$dir/$name")"
+  hash="$(shasum -a 256 "$dir/$name" | cut -d' ' -f1)"
+  echo "$hash  $name" > "$dir/$name.sha256"
+  cat > "$dir/$name.meta4" << EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <metalink xmlns="urn:ietf:params:xml:ns:metalink">
   <file name="$name">
     <size>$size</size>
     <hash type="sha-256">$hash</hash>
-    <url>http://127.0.0.1:$port/$name</url>
+    <url>http://127.0.0.1:$port/${name%%_*}/$name</url>
   </file>
 </metalink>
 EOF
 }
 port="$(python3 -I -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
-python3 -I -m http.server "$port" --bind 127.0.0.1 --directory "$kiwix" > "$work/server.log" 2>&1 &
+python3 -I -m http.server "$port" --bind 127.0.0.1 --directory "$work/kiwix" > "$work/server.log" 2>&1 &
 server=$!
 for _ in 1 2 3 4 5 6 7 8 9 10; do
   curl -fs "http://127.0.0.1:$port/" > /dev/null 2>&1 && break
@@ -85,7 +87,8 @@ done
 wiki() {
   WIKI_DATA="$work/data" WIKI_BOOK="${use_book:-$book}" WIKI_DEVICE_FOLDER="${use_folder:-Wikipedia}" \
     WIKI_ZIM_URL="http://127.0.0.1:$port" WIKI_MTP_PAUSE=0 WIKI_DOWNLOADS="$work/Downloads" \
-    WIKI_PUBLISH="${use_publish:-${book}_nopic ${book}_mini wikipedia_en_none_nopic}" WIKI_PUBLISH_REPO=someone/offline_wiki \
+    WIKI_PUBLISH="${use_publish:-${book}_nopic ${book}_mini wikipedia_en_none_nopic wikivoyage_en_test_nopic wiktionary_en_test_nopic}" \
+    WIKI_PUBLISH_REPO=someone/offline_wiki \
     FAKE_MTP_DIR="$device" PATH="$work/bin:$PATH" "$root/wiki.sh" "$@"
 }
 
@@ -304,33 +307,46 @@ check "nothing is left to do" eval '[ "$(log_lines)" = "$sent" ]'
 scenario "publish what the apps can download"
 release="$github/downloads"
 mini="${book}_mini_2026-02.zim" # a second size, which this Mac has not downloaded
+voyage="wikivoyage_en_test_nopic_2026-02.zim" # a travel guide and a dictionary, from Kiwix's other folders
+dictionary="wiktionary_en_test_nopic_2026-02.zim"
 publish "$mini"
+publish "$voyage"
+publish "$dictionary"
 run 0 publish
 check "it skips a book Kiwix does not publish" says "skipping wikipedia_en_none_nopic"
 check "the index built here is uploaded" same "$zims/$new.idx" "$release/$new.idx"
 check "a size with no index yet is downloaded, indexed and let go again" \
   eval 'says "to build its index" && [ -s "$zims/$mini.idx" ] && gone "$zims/$mini" && same "$zims/$mini.idx" "$release/$mini.idx"'
-# Each book in the order asked for, its index first, then Wikipedia from "Kiwix", with sizes and
-# checksums that match what is there.
+# Each book in the order asked for, its index first, then the book from its folder at "Kiwix",
+# with sizes and checksums that match what is there. Wikipedia goes under "books", which every
+# version of the apps reads; the others under "more_books", which the versions from before them
+# do not.
 catalog_matches() {
-  python3 -I - "$release" "$kiwix" "http://127.0.0.1:$port" "$new" "$mini" << 'EOF'
+  python3 -I - "$release" "$work/kiwix" "http://127.0.0.1:$port" "$new" "$mini" -- "$voyage" "$dictionary" << 'EOF'
 import hashlib, json, os, sys
 release, kiwix, url = sys.argv[1:4]
-names = sys.argv[4:]
+rest = sys.argv[4:]
+lists = {"books": rest[:rest.index("--")], "more_books": rest[rest.index("--") + 1:]}
 c = json.load(open(os.path.join(release, "catalog.json")))
-assert c["format"] == 1 and len(c["books"]) == len(names), c
-for book, name in zip(c["books"], names):
-    assert book["id"] == name.rsplit("_", 1)[0] and book["title"] and book["about"], book
-    idx, z = book["files"]
-    held = open(os.path.join(release, name + ".idx"), "rb").read()
-    assert idx["name"] == name + ".idx" and idx["size"] == len(held), idx
-    assert idx["sha256"] == hashlib.sha256(held).hexdigest(), idx
-    assert idx["url"] == "https://github.com/someone/offline_wiki/releases/download/downloads/" + name + ".idx", idx
-    assert z["name"] == name and z["size"] == os.path.getsize(os.path.join(kiwix, name)) and z["url"] == url + "/" + name, z
-    assert z["sha256"] == open(os.path.join(kiwix, name + ".sha256")).read().split()[0], z
+assert c["format"] == 1 and sorted(c) == ["books", "format", "more_books"], c
+for key, names in lists.items():
+    assert len(c[key]) == len(names), (key, c[key])
+    for book, name in zip(c[key], names):
+        project = name.split("_")[0]
+        assert book["id"] == name.rsplit("_", 1)[0] and book["title"] and book["about"], book
+        idx, z = book["files"]
+        held = open(os.path.join(release, name + ".idx"), "rb").read()
+        assert idx["name"] == name + ".idx" and idx["size"] == len(held), idx
+        assert idx["sha256"] == hashlib.sha256(held).hexdigest(), idx
+        assert idx["url"] == "https://github.com/someone/offline_wiki/releases/download/downloads/" + name + ".idx", idx
+        assert z["name"] == name and z["size"] == os.path.getsize(os.path.join(kiwix, project, name)), z
+        assert z["url"] == url + "/" + project + "/" + name, z
+        assert z["sha256"] == open(os.path.join(kiwix, project, name + ".sha256")).read().split()[0], z
 EOF
 }
-check "the catalog lists each size: its index, then Wikipedia, with sizes, checksums and addresses" catalog_matches
+check "the catalog lists each size: its index, then the book, with sizes, checksums and addresses" catalog_matches
+check "Wikivoyage and Wiktionary are fetched from their own folders, indexed and let go again" \
+  eval 'says "downloading $voyage" && says "downloading $dictionary" && [ -s "$zims/$voyage.idx" ] && gone "$zims/$voyage" && gone "$zims/$dictionary"'
 check "the catalog goes up after the indexes" eval '[ "$(tail -1 "$github/log")" = "upload catalog.json" ]'
 
 run 0 publish
@@ -349,7 +365,7 @@ run 0 publish
 check "a changed index is sent again" eval '[ "$(grep -c "upload $new.idx" "$github/log")" = 2 ] && same "$zims/$new.idx" "$release/$new.idx"'
 
 sent="$(grep -c . "$github/log")"
-use_publish=nothing_here run fail publish
+use_publish=wikipedia_en_nothing_nopic run fail publish
 check "with nothing to offer, it says so and uploads nothing" eval 'says "nothing to publish" && [ "$(grep -c . "$github/log")" = "$sent" ]'
 
 scenario "a Wikipedia that Kiwix does not publish"

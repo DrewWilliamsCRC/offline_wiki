@@ -14,7 +14,8 @@ PUSHED_DIR="$DATA_DIR/pushed"  # checksums of files sent to the e-reader that ca
 READER_DIR="$ROOT/reader"
 INDEXER="$READER_DIR/indexer/build/install/indexer/bin/indexer"
 ANDROID_SDK="${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}"
-ZIM_URL="${WIKI_ZIM_URL:-https://download.kiwix.org/zim/wikipedia}" # ci/device.sh serves its own
+# Kiwix publishes each project in a folder of its own: wikipedia/, wikivoyage/, wiktionary/.
+ZIM_URL="${WIKI_ZIM_URL:-https://download.kiwix.org/zim}" # ci/device.sh serves its own
 APK_API="https://api.github.com/repos/kiwix/kiwix-android/releases/latest"
 BOOK="${WIKI_BOOK:-wikipedia_en_all}"             # wikipedia_en_ray-charles is a small build for testing
 PORT="${WIKI_PORT:-8080}"                         # local preview port
@@ -28,8 +29,9 @@ DOWNLOADS_DIR="${WIKI_DOWNLOADS:-$HOME/Downloads}" # where "push" offers to leav
 # repository and tag built in (Catalog.URL in each), so a fork changes them there too.
 PUBLISH_REPO="${WIKI_PUBLISH_REPO:-DrewWilliamsCRC/offline_wiki}"
 PUBLISH_TAG="downloads"
-# Every size of English Wikipedia Kiwix publishes, offered in this order: <book>_<flavor>.
-PUBLISH_BOOKS="${WIKI_PUBLISH:-wikipedia_en_all_maxi wikipedia_en_all_nopic wikipedia_en_all_mini wikipedia_en_top_maxi wikipedia_en_top_nopic wikipedia_en_top_mini}"
+# Every size of English Wikipedia Kiwix publishes, then the travel guide and the dictionary, offered
+# in this order: <book>_<flavor>.
+PUBLISH_BOOKS="${WIKI_PUBLISH:-wikipedia_en_all_maxi wikipedia_en_all_nopic wikipedia_en_all_mini wikipedia_en_top_maxi wikipedia_en_top_nopic wikipedia_en_top_mini wikivoyage_en_all_maxi wikivoyage_en_all_nopic wiktionary_en_all_nopic}"
 SERVE_IMAGE="ghcr.io/kiwix/kiwix-serve:latest"
 
 die() { echo "error: $*" >&2; exit 1; }
@@ -42,9 +44,12 @@ human() { awk -v b="$1" 'BEGIN { if (b >= 1e9) printf "%.1f GB", b / 1e9; else p
 
 latest_zim() { latest_of "${BOOK}_$1"; } # $1 = flavor
 
+# Kiwix's folder for a book or a file of it: the project is the first part of its name.
+zim_url() { echo "$ZIM_URL/${1%%_*}"; } # $1 = <project>_<language>_..., a book or a file name
+
 latest_of() { # $1 = <book>_<flavor>; newest snapshot listed on the Kiwix download page, or nothing
   local listing
-  listing="$(fetch_text "$ZIM_URL/")" || die "could not read the list of files at $ZIM_URL"
+  listing="$(fetch_text "$(zim_url "$1")/")" || die "could not read the list of files at $(zim_url "$1")"
   # "|| true": a book or flavor Kiwix does not publish matches nothing, which the caller reports.
   echo "$listing" | grep -oE 'href="[^"]+"' | sed -E 's/^href="//; s/"$//' |
     grep -E "^$1_[0-9]{4}-[0-9]{2}\.zim$" | sort | tail -1 || true
@@ -52,7 +57,7 @@ latest_of() { # $1 = <book>_<flavor>; newest snapshot listed on the Kiwix downlo
 
 # Size in bytes of a file Kiwix publishes, from its metalink; nothing if that cannot be had.
 published_size() { # $1 = file name
-  fetch_text "$ZIM_URL/$1.meta4" | sed -nE 's/.*<size>([0-9]+)<\/size>.*/\1/p' | head -1 || true
+  fetch_text "$(zim_url "$1")/$1.meta4" | sed -nE 's/.*<size>([0-9]+)<\/size>.*/\1/p' | head -1 || true
 }
 
 # The Wikipedia file to work with: the one "update" has settled on, else the most recently
@@ -154,7 +159,7 @@ check_sha256() { # $1 = file, $2 = expected hash
 # and the comparison would then report a good file as damaged.
 published_sha256() { # $1 = final .zim path
   local sum="$1.sha256" hash
-  [ -s "$sum" ] || fetch_text "$ZIM_URL/$(basename "$1").sha256" > "$sum" || true
+  [ -s "$sum" ] || fetch_text "$(zim_url "$(basename "$1")")/$(basename "$1").sha256" > "$sum" || true
   hash="$(awk '{ print $1; exit }' "$sum")"
   if [[ ! "$hash" =~ ^[0-9a-f]{64}$ ]]; then
     rm -f "$sum"
@@ -170,7 +175,7 @@ cmd_fetch() {
   # Finish an interrupted download instead of switching to a newer snapshot half-way through.
   part="$(ls "$PARTIAL_DIR"/"${BOOK}_${flavor}"_*.zim 2>/dev/null | sort | tail -1 || true)"
   if [ -n "$part" ]; then name="$(basename "$part")"; else name="$(latest_zim "$flavor")"; fi
-  [ -n "$name" ] || die "no $flavor build of $BOOK found at $ZIM_URL"
+  [ -n "$name" ] || die "no $flavor build of $BOOK found at $(zim_url "$BOOK")"
   zim="$ZIM_DIR/$name"
   part="$PARTIAL_DIR/$name"
   if [ -f "$zim" ]; then
@@ -180,10 +185,10 @@ cmd_fetch() {
   want="$(published_sha256 "$zim")"
   stay_awake
   if command -v aria2c >/dev/null 2>&1; then
-    download_mirrored "$ZIM_URL/$name" "$part"
+    download_mirrored "$(zim_url "$name")/$name" "$part"
   else
     echo "aria2 not found, using a single connection (much faster with: brew install aria2)"
-    download "$ZIM_URL/$name" "$part"
+    download "$(zim_url "$name")/$name" "$part"
   fi
   check_sha256 "$part" "$want"
   mv "$part" "$zim"
@@ -231,7 +236,14 @@ cmd_index() {
   zim="$(local_zim)"
   gradle_build :indexer:installDist
   # Kiwix's "top articles" build is chosen by page views. The index ranks its articles first, which
-  # is what makes "par" suggest Paris and Paracetamol rather than whatever sorts first.
+  # is what makes "par" suggest Paris and Paracetamol rather than whatever sorts first. Wikivoyage
+  # names places as Wikipedia does, so the same list puts Paraguay and Parma before the districts
+  # of Paris. Wiktionary's words are another matter: the list would put Paris and Goofy before
+  # park and good, so a dictionary is ranked by the length of its entries alone.
+  case "$(basename "$zim")" in wiktionary_*)
+    "$INDEXER" build "$zim"
+    return ;;
+  esac
   popular="$(ls -t "$ZIM_DIR"/wikipedia_en_top_nopic_*.zim 2>/dev/null | head -1 || true)"
   if [ -z "$popular" ]; then
     echo "fetching Kiwix's top-articles build (about 3 GB); it tells the index which articles are well known"
@@ -510,7 +522,7 @@ cmd_update() {
     [ -n "$flavor" ] || flavor=nopic
   fi
   latest="$(latest_zim "$flavor")"
-  [ -n "$latest" ] || die "no $flavor build of $BOOK found at $ZIM_URL"
+  [ -n "$latest" ] || die "no $flavor build of $BOOK found at $(zim_url "$BOOK")"
   echo "newest published by Kiwix: $latest"
   echo "on this Mac:               $(if [ -n "$mine" ]; then basename "$mine"; else echo nothing; fi)"
   if [ "$connected" = yes ]; then
@@ -617,6 +629,8 @@ book_title() {
   case "$1" in
     wikipedia_en_all_*) what="All of English Wikipedia" ;;
     wikipedia_en_top_*) what="Best-known articles" ;;
+    wikivoyage_en_all_*) what="All of English Wikivoyage" ;;
+    wiktionary_en_all_*) what="All of English Wiktionary" ;;
     *) what="${1%_*_*}" ;;
   esac
   case "$1" in
@@ -629,6 +643,8 @@ book_about() {
   local which
   case "$1" in
     wikipedia_en_top_*) which="The most-read articles" ;;
+    wikivoyage_*) which="Every destination" ;;
+    wiktionary_*) which="Every word" ;;
     *) which="Every article" ;;
   esac
   case "$1" in
@@ -647,12 +663,16 @@ catalog_file() {
 # the GitHub release they read, with a catalog.json that lists each book's two files. Wikipedia
 # itself is not uploaded: the apps fetch it from Kiwix, as "fetch" does.
 #
+# Wikipedia goes under "books", which every version of the apps reads. Wikivoyage and Wiktionary go
+# under "more_books", which only versions that can tell them from Wikipedia read: an app from
+# before them would call each one Wikipedia, and on Android could not open one beside a Wikipedia.
+#
 # A snapshot's index is taken from here if it was built here, or from GitHub if it is there
 # already; otherwise the snapshot is downloaded, indexed, and deleted again, unless there is not
 # room for it, which is reported. So each run brings every size up to Kiwix's newest.
 cmd_publish() {
   need gh "Install it with: brew install gh, then sign in with: gh auth login"
-  local work id name zim size want sum isize first=yes uploaded line fetched missing=()
+  local work id name zim size want sum isize list offered=no uploaded line fetched missing=()
   work="$(mktemp -d)"
   # shellcheck disable=SC2064 # expanded now: the folder is local to this function
   trap "rm -rf '$work'" EXIT
@@ -662,11 +682,8 @@ cmd_publish() {
     uploaded=""
   fi
   : > "$work/indexes" # "<path>" of each index to upload
-  {
-    echo '{'
-    echo '  "format": 1,'
-    echo '  "books": ['
-  } > "$work/catalog.json"
+  : > "$work/books"   # each entry of "books", then of "more_books"
+  : > "$work/more_books"
   for id in $PUBLISH_BOOKS; do
     name="$(latest_of "$id")"
     if [ -z "$name" ]; then
@@ -712,8 +729,9 @@ cmd_publish() {
         echo "$zim.idx" >> "$work/indexes"
       fi
     fi
-    [ "$first" = yes ] || echo '    ,' >> "$work/catalog.json"
-    first=no
+    case "$id" in wikipedia_*) list="$work/books" ;; *) list="$work/more_books" ;; esac
+    [ ! -s "$list" ] || echo '    ,' >> "$list"
+    offered=yes
     {
       echo '    {'
       printf '      "id": "%s", "title": "%s", "about": "%s",\n' "$id" "$(book_title "$name")" "$(book_about "$name")"
@@ -721,21 +739,31 @@ cmd_publish() {
       # The index first: it is small, and on its own it is harmless (each app looks for a .zim).
       catalog_file "$name.idx" "https://github.com/$PUBLISH_REPO/releases/download/$PUBLISH_TAG/$name.idx" "$isize" "$sum"
       echo ','
-      catalog_file "$name" "$ZIM_URL/$name" "$size" "$want"
+      catalog_file "$name" "$(zim_url "$name")/$name" "$size" "$want"
       echo
       echo '      ]'
       echo '    }'
-    } >> "$work/catalog.json"
+    } >> "$list"
     echo "offering $name ($(human "$size")) and its index"
   done
-  printf '  ]\n}\n' >> "$work/catalog.json"
-  [ "$first" = no ] || die "nothing to publish: none of $PUBLISH_BOOKS could be offered"
+  [ "$offered" = yes ] || die "nothing to publish: none of $PUBLISH_BOOKS could be offered"
+  {
+    echo '{'
+    echo '  "format": 1,'
+    echo '  "books": ['
+    cat "$work/books"
+    echo '  ],'
+    echo '  "more_books": ['
+    cat "$work/more_books"
+    echo '  ]'
+    echo '}'
+  } > "$work/catalog.json"
   python3 -I -m json.tool "$work/catalog.json" > /dev/null || die "the catalog came out malformed"
 
   if [ -z "$uploaded" ] && ! gh release view "$PUBLISH_TAG" --repo "$PUBLISH_REPO" > /dev/null 2>&1; then
     echo "creating the \"$PUBLISH_TAG\" release on $PUBLISH_REPO"
     gh release create "$PUBLISH_TAG" --repo "$PUBLISH_REPO" --latest=false --title "Downloads for Wiki Reader" \
-      --notes "What the Wiki Reader apps download: catalog.json lists each Wikipedia the apps offer, with the title index built for it here. Wikipedia itself comes from Kiwix (download.kiwix.org). Content from Wikipedia, CC BY-SA 4.0. Made by ./wiki.sh publish." > /dev/null
+      --notes "What the Wiki Reader apps download: catalog.json lists each book the apps offer (Wikipedia, Wikivoyage, Wiktionary), with the title index built for it here. The books themselves come from Kiwix (download.kiwix.org). Content from Wikipedia, Wikivoyage and Wiktionary, CC BY-SA 4.0. Made by ./wiki.sh publish." > /dev/null
   fi
   # An index goes up only if GitHub does not already hold the same bytes: the apps check each
   # download against the checksum in the catalog.
