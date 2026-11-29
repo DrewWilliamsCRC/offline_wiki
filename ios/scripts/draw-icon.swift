@@ -1,18 +1,20 @@
-// Draws Wiki Reader's iOS icon: a row of encyclopedia volumes on a shelf, the last one leaning.
-// Pure black on white, with no alpha channel, which App Store Connect requires. It replaced a
-// serif W that looked too much like the Wikipedia app's own icon. Redraw it with:
+// Draws Wiki Reader's icon: a row of encyclopedia volumes on a shelf, the last one leaning. Pure
+// black on white, with no alpha channel, which App Store Connect requires. It replaced a serif W
+// that looked too much like the Wikipedia app's own icon. One drawing serves both apps:
 //   swift ios/scripts/draw-icon.swift ios/App/Assets.xcassets/AppIcon.appiconset/icon-1024.png
+//   swift ios/scripts/draw-icon.swift reader/play/icon-512.png 512             (Google Play's icon)
+//   swift ios/scripts/draw-icon.swift --android reader/app/src/main/res/drawable/ic_launcher.xml
+//   swift ios/scripts/draw-icon.swift --feature reader/play/feature-1024x500.png
 import CoreGraphics
+import CoreText
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-let args = CommandLine.arguments
-let out = args[1]
-let size = args.count > 2 ? Int(args[2])! : 1024
-let s = CGFloat(size) / 1024 // everything below is in a 1024 square, y down
+// MARK: The drawing, as shapes in a 1024 square, y down, centred on (512, 512)
 
 struct Book { var x: CGFloat; var w: CGFloat; var h: CGFloat; var lean: CGFloat } // lean in degrees, top to the left
+struct Shape { var points: [CGPoint]; var black: Bool }
 
 let shelfY: CGFloat = 790
 let books = [
@@ -33,63 +35,135 @@ func corners(_ b: Book, rx: CGFloat) -> [CGPoint] {
     return [bl, br, tr, tl]
 }
 
-// The leaning book rests its top-left corner against the third book's right side.
-let third = books[2], leaning = books[3]
-let t = leaning.lean * .pi / 180
-let rx = third.x + third.w + 3 + leaning.w * cos(t) + leaning.h * sin(t)
+func drawing() -> [Shape] {
+    // The leaning book rests its top-left corner against the third book's right side.
+    let third = books[2], leaning = books[3]
+    let t = leaning.lean * .pi / 180
+    let rx = third.x + third.w + 3 + leaning.w * cos(t) + leaning.h * sin(t)
+    var spines: [[CGPoint]] = books.prefix(3).map { corners($0, rx: $0.x + $0.w) }
+    spines.append(corners(leaning, rx: rx))
 
-var shapes: [[CGPoint]] = books.prefix(3).map { corners($0, rx: $0.x + $0.w) }
-shapes.append(corners(leaning, rx: rx))
+    // Centre the group (books and shelf) in the square.
+    let xs = spines.flatMap { $0.map(\.x) }, ys = spines.flatMap { $0.map(\.y) }
+    let shelfPad: CGFloat = 46, shelfH: CGFloat = 34
+    let minX = xs.min()! - shelfPad, maxX = xs.max()! + shelfPad
+    let minY = ys.min()!, maxY = shelfY + shelfH
+    let dx = 512 - (minX + maxX) / 2, dy = 512 - (minY + maxY) / 2
+    func moved(_ p: [CGPoint]) -> [CGPoint] { p.map { CGPoint(x: $0.x + dx, y: $0.y + dy) } }
 
-// Centre the group (books and shelf) in the square.
-let xs = shapes.flatMap { $0.map(\.x) }, ys = shapes.flatMap { $0.map(\.y) }
-let shelfPad: CGFloat = 46, shelfH: CGFloat = 34
-let minX = xs.min()! - shelfPad, maxX = xs.max()! + shelfPad
-let minY = ys.min()!, maxY = shelfY + shelfH
-let dx = 512 - (minX + maxX) / 2, dy = 512 - (minY + maxY) / 2
-
-let ctx = CGContext(data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: 0,
-                    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
-ctx.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
-ctx.fill(CGRect(x: 0, y: 0, width: size, height: size))
-ctx.translateBy(x: 0, y: CGFloat(size))
-ctx.scaleBy(x: s, y: -s)
-ctx.translateBy(x: dx, y: dy)
-
-let black = CGColor(red: 0, green: 0, blue: 0, alpha: 1), white = CGColor(red: 1, green: 1, blue: 1, alpha: 1)
-func poly(_ p: [CGPoint], _ c: CGColor) {
-    ctx.setFillColor(c); ctx.beginPath(); ctx.addLines(between: p); ctx.closePath(); ctx.fillPath()
-}
-// A band across a book, `from`..`to` measured up from its bottom edge.
-func band(_ c: [CGPoint], _ from: CGFloat, _ to: CGFloat, _ h: CGFloat) {
-    func at(_ a: CGPoint, _ b: CGPoint, _ f: CGFloat) -> CGPoint { CGPoint(x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f) }
-    let (bl, br, tr, tl) = (c[0], c[1], c[2], c[3])
-    poly([at(bl, tl, from / h), at(br, tr, from / h), at(br, tr, to / h), at(bl, tl, to / h)], white)
-}
-
-for (i, c) in shapes.enumerated() {
-    poly(c, black)
-    let h = books[i].h
-    // Two thin bands near each end, as on a bound encyclopedia's spine, and a label between.
-    band(c, 46, 60, h); band(c, 78, 86, h)
-    band(c, h - 86, h - 78, h); band(c, h - 60, h - 46, h)
-    let mid = h * 0.62
-    let w = books[i].w
-    let lb = c[0], rb = c[1], tl = c[3], tr = c[2]
-    func pt(_ u: CGFloat, _ v: CGFloat) -> CGPoint { // u across 0..1, v up in points
-        let bx = lb.x + (rb.x - lb.x) * u, by = lb.y + (rb.y - lb.y) * u
-        let ux = (tl.x - lb.x) / h, uy = (tl.y - lb.y) / h
-        return CGPoint(x: bx + ux * v, y: by + uy * v)
+    var shapes: [Shape] = []
+    for (i, c) in spines.enumerated() {
+        shapes.append(Shape(points: moved(c), black: true))
+        let h = books[i].h, w = books[i].w
+        let (lb, rb, tl) = (c[0], c[1], c[3])
+        func pt(_ u: CGFloat, _ v: CGFloat) -> CGPoint { // u across 0..1, v up from the bottom in points
+            let bx = lb.x + (rb.x - lb.x) * u, by = lb.y + (rb.y - lb.y) * u
+            return CGPoint(x: bx + (tl.x - lb.x) / h * v, y: by + (tl.y - lb.y) / h * v)
+        }
+        func white(_ u0: CGFloat, _ v0: CGFloat, _ u1: CGFloat, _ v1: CGFloat) {
+            shapes.append(Shape(points: moved([pt(u0, v0), pt(u1, v0), pt(u1, v1), pt(u0, v1)]), black: false))
+        }
+        // Two thin bands near each end, as on a bound encyclopedia's spine, and a label between.
+        white(0, 46, 1, 60); white(0, 78, 1, 86)
+        white(0, h - 86, 1, h - 78); white(0, h - 60, 1, h - 46)
+        let mid = h * 0.62, inset = 26 / w
+        white(inset, mid - 34, 1 - inset, mid + 34)
     }
-    let inset = 26 / w
-    poly([pt(inset, mid - 34), pt(1 - inset, mid - 34), pt(1 - inset, mid + 34), pt(inset, mid + 34)], white)
-    _ = tr
+    // The shelf.
+    shapes.append(Shape(points: moved([CGPoint(x: minX, y: shelfY), CGPoint(x: maxX, y: shelfY),
+                                       CGPoint(x: maxX, y: shelfY + shelfH), CGPoint(x: minX, y: shelfY + shelfH)]), black: true))
+    return shapes
 }
-// The shelf.
-ctx.setFillColor(black)
-ctx.fill(CGRect(x: minX, y: shelfY, width: maxX - minX, height: shelfH))
 
-let image = ctx.makeImage()!
-let dest = CGImageDestinationCreateWithURL(URL(fileURLWithPath: out) as CFURL, UTType.png.identifier as CFString, 1, nil)!
-CGImageDestinationAddImage(dest, image, nil)
-CGImageDestinationFinalize(dest)
+// MARK: Output
+
+func canvas(width: Int, height: Int) -> CGContext {
+    let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                        space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+    ctx.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+    ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
+    return ctx
+}
+
+/// Draws the shapes with the 1024 square scaled by `scale` and its centre put at `centre`, y down.
+func draw(_ shapes: [Shape], in ctx: CGContext, centre: CGPoint, scale: CGFloat) {
+    ctx.saveGState()
+    ctx.translateBy(x: 0, y: CGFloat(ctx.height))
+    ctx.scaleBy(x: 1, y: -1)
+    ctx.translateBy(x: centre.x, y: centre.y)
+    ctx.scaleBy(x: scale, y: scale)
+    ctx.translateBy(x: -512, y: -512)
+    for shape in shapes {
+        let c: CGFloat = shape.black ? 0 : 1
+        ctx.setFillColor(CGColor(red: c, green: c, blue: c, alpha: 1))
+        ctx.beginPath(); ctx.addLines(between: shape.points); ctx.closePath(); ctx.fillPath()
+    }
+    ctx.restoreGState()
+}
+
+func save(_ ctx: CGContext, to path: String) {
+    let dest = CGImageDestinationCreateWithURL(URL(fileURLWithPath: path) as CFURL, UTType.png.identifier as CFString, 1, nil)!
+    CGImageDestinationAddImage(dest, ctx.makeImage()!, nil)
+    CGImageDestinationFinalize(dest)
+}
+
+/// A line of text, its baseline's left end at `x` and `baseline` down from the top.
+func text(_ string: String, size: CGFloat, bold: Bool, in ctx: CGContext, x: CGFloat, baseline: CGFloat) {
+    let font = CTFontCreateUIFontForLanguage(bold ? .emphasizedSystem : .system, size, nil)!
+    let attributes = [kCTFontAttributeName: font, kCTForegroundColorAttributeName: CGColor(red: 0, green: 0, blue: 0, alpha: 1)] as CFDictionary
+    let line = CTLineCreateWithAttributedString(CFAttributedStringCreate(nil, string as CFString, attributes)!)
+    ctx.textPosition = CGPoint(x: x, y: CGFloat(ctx.height) - baseline)
+    CTLineDraw(line, ctx)
+}
+
+/// Android's launcher icon: the same shapes as a vector drawable in the 108 square of an
+/// adaptive icon's layer, kept to its middle as the W before it was.
+func vector(_ shapes: [Shape]) -> String {
+    let scale: CGFloat = 0.088
+    func number(_ v: CGFloat) -> String { String(format: "%.2f", v) }
+    func data(_ black: Bool) -> String {
+        shapes.filter { $0.black == black }.map { shape in
+            "M" + shape.points.map { "\(number(54 + ($0.x - 512) * scale)),\(number(54 + ($0.y - 512) * scale))" }.joined(separator: " L") + " Z"
+        }.joined(separator: " ")
+    }
+    return """
+    <?xml version="1.0" encoding="utf-8"?>
+    <!-- A row of encyclopedia volumes, as on iOS. Drawn by ios/scripts/draw-icon.swift: redraw it there. -->
+    <vector xmlns:android="http://schemas.android.com/apk/res/android"
+        android:width="108dp"
+        android:height="108dp"
+        android:viewportWidth="108"
+        android:viewportHeight="108">
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M0,0h108v108h-108z" />
+        <path
+            android:fillColor="#000000"
+            android:pathData="\(data(true))" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="\(data(false))" />
+    </vector>
+
+    """
+}
+
+let args = Array(CommandLine.arguments.dropFirst())
+let shapes = drawing()
+switch args.first {
+case "--android":
+    try! vector(shapes).write(toFile: args[1], atomically: true, encoding: .utf8)
+case "--feature":
+    // Google Play's feature graphic: the books on the left, the name and what it is on the right.
+    let ctx = canvas(width: 1024, height: 500)
+    draw(shapes, in: ctx, centre: CGPoint(x: 290, y: 250), scale: 0.47)
+    text("Wiki Reader", size: 64, bold: true, in: ctx, x: 540, baseline: 230)
+    text("All of English Wikipedia,", size: 34, bold: false, in: ctx, x: 540, baseline: 306)
+    text("offline and searchable.", size: 34, bold: false, in: ctx, x: 540, baseline: 356)
+    save(ctx, to: args[1])
+default:
+    let size = args.count > 1 ? Int(args[1])! : 1024
+    let ctx = canvas(width: size, height: size)
+    draw(shapes, in: ctx, centre: CGPoint(x: CGFloat(size) / 2, y: CGFloat(size) / 2), scale: CGFloat(size) / 1024)
+    save(ctx, to: args[0])
+}
