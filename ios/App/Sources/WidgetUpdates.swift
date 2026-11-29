@@ -18,9 +18,11 @@ enum WidgetUpdates {
         feed.hasWikipedia = library != nil
         // The open book's: a tap opens the path in whatever book is open.
         if let (last, position) = history.latest(in: library?.historyWiki ?? .wikipedia) {
-            let kept = feed.reading?.path == last.path ? feed.reading?.summary : nil
+            let wiki = library?.historyWiki.id
+            // The opening already read for this article, not for another wiki's of the same name.
+            let kept = feed.reading?.path == last.path && feed.reading?.wiki == wiki ? feed.reading?.summary : nil
             let summary = kept ?? library.flatMap { ArticleServer(library: $0).summary(of: last.path) }.map { WidgetFeed.shorten($0) }
-            feed.reading = .init(title: last.title, path: last.path, summary: summary, progress: position)
+            feed.reading = .init(title: last.title, path: last.path, summary: summary, progress: position, wiki: wiki)
         } else {
             feed.reading = nil
         }

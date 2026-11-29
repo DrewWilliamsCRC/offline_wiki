@@ -115,7 +115,13 @@ class MainActivity : Activity() {
         val library = try {
             Library.open(this)
         } catch (e: Exception) {
-            message("The Wikipedia file could not be opened.\n\n${e.message ?: e}", "Try again", ::start)
+            // Downloads too: a book chosen there is opened at every start until it is deleted
+            // there, or another is chosen, so a damaged one would otherwise never let go.
+            message(
+                "The Wikipedia file could not be opened.\n\n${e.message ?: e}",
+                "Try again" to ::start,
+                "Downloads" to ::showDownloads,
+            )
             return
         }
         if (library == null) {
