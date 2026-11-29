@@ -450,6 +450,17 @@ Things to know:
   recent ones. The search screen lists Saved above Recently read; a row of either is swiped away
   (`forget`, `removeSaved`), and Clear in Recently read's header asks, then empties it
   (`forgetAll`). The Android app has neither yet.
+- **Listen** (in the article menu) reads the article aloud with `AVSpeechSynthesizer`
+  (`Speaker.swift`), whose voices need no network. `WebController.readableText` collects, with one
+  script call, the headings, paragraphs and list items of `.mw-parser-output` in reading order,
+  without tables, infoboxes, references, footnote marks, pronunciations (`.IPA`, `.ext-phonos`) or
+  hidden elements, and marks each in the page (`data-wr-say`) for `showSpoken` to scroll to. The
+  text is taken once, at the start, so nothing stays open while the app is out of sight; the
+  `audio` background mode (`Info.plist`) keeps it reading with the screen locked, and the Lock
+  Screen's controls skip by section. One utterance a part, so progress is known; a restart bumps a
+  generation, so callbacks from what was stopped are ignored. It stops when the article screen
+  goes. The tests launch with `-speechVolume 0`, which `Speaker` reads, or the simulator reads out
+  loud.
 - **A tap on a footnote mark** ([12], a link to `#cite_note-…`) shows the note in a sheet
   (`NoteView`) instead of jumping to the references; its links open as in the article. The tap is
   caught by a `WKUserScript` of ours in the `.defaultClient` content world, which calls

@@ -206,6 +206,48 @@ final class WebController: NSObject, ObservableObject, WKNavigationDelegate, UIS
         return text
     }
 
+    /// The language of the copy of Wikipedia, for the voice that reads it; English if its name says none.
+    var language: String { library.language ?? "en" }
+
+    /// The article on screen as things to say, in reading order: its headings, paragraphs and list
+    /// items, without tables, infoboxes, references, footnote marks or anything the stylesheet
+    /// hides. Each is marked in the page (`data-wr-say`) so that `showSpoken` can find it again.
+    func readableText() async -> [Speaker.Part] {
+        let script = """
+            const root = document.querySelector('.mw-parser-output') || document.body;
+            const skip = 'table, .infobox, .navbox, .reflist, .references, .mw-references-wrap, figure, .thumb, .hatnote, .gallery, .sidebar, .metadata, .noprint, style, .mw-editsection';
+            const parts = [];
+            let n = 0;
+            for (const el of root.querySelectorAll('h2, h3, h4, h5, h6, p, li')) {
+                if (el.closest(skip)) continue;
+                if (el.tagName === 'LI' && el.querySelector('p, li')) continue; // its own items speak
+                if (el.tagName === 'P' && el.closest('li')) continue;
+                if (el.getClientRects().length === 0) continue; // hidden
+                const copy = el.cloneNode(true);
+                copy.querySelectorAll('sup.reference, .mw-ref, style, .mw-editsection, .noprint, .IPA, .ext-phonos').forEach(x => x.remove());
+                const text = copy.textContent.replace(/\\s+/g, ' ').replace(/\\(\\s*[,;]?\\s*\\)/g, '').trim();
+                if (text.length < 2) continue;
+                el.setAttribute('data-wr-say', String(n++));
+                parts.push([text, /^H[2-6]$/.test(el.tagName)]);
+            }
+            return parts;
+            """
+        let found = try? await webView.callAsyncJavaScript(script, arguments: [:], in: nil, contentWorld: .page)
+        return (found as? [[Any]] ?? []).compactMap { part in
+            guard part.count == 2, let text = part[0] as? String, let heading = part[1] as? Bool else { return nil }
+            return Speaker.Part(text: text, isHeading: heading)
+        }
+    }
+
+    /// Scrolls the part being read (`readableText`'s `index`) to the middle of the screen. Nothing
+    /// happens if the page on screen is no longer the one being read.
+    func showSpoken(_ index: Int) {
+        webView.callAsyncJavaScript(
+            "document.querySelector('[data-wr-say=\"' + i + '\"]')?.scrollIntoView({block: 'center'})",
+            arguments: ["i": index], in: nil, in: .page
+        ) { _ in }
+    }
+
     /// Scrolls to a section's heading, or to the top of the article for nil. This is a scroll, not
     /// a link: it adds no step to back/forward, which stay "previous article" and "next article".
     func jump(to section: ArticleSections.Section?) {

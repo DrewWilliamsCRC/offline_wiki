@@ -244,7 +244,9 @@ or following the device) and a serif or sans serif typeface. Its
 text starts at the size set for the whole device (Settings, Display & Brightness, Text Size), and
 A− / A+ adjust it from there. On a wide screen, an iPad's or a phone's turned sideways, the text
 keeps to a column of comfortable width, while tables can use the whole screen. A menu at the top
-saves the article to come back to, finds a word in it, shares it, or opens it on wikipedia.org. A
+saves the article to come back to, finds a word in it, reads it aloud, shares it, or opens it on
+wikipedia.org. Read aloud, with the device's own voices and no network, it goes a section at a time
+to skip by, the page follows along, and it carries on with the screen locked. A
 long press on a link shows the opening paragraph of the article it leads to, and can open, save,
 share it or copy its title. A tap on a footnote mark shows the note over the article, without
 leaving your place. Saved articles are listed on the search screen above the recently read ones,

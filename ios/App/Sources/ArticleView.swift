@@ -8,6 +8,7 @@ struct ArticleView: View {
     let article: Library.Article
     let position: Double
     @StateObject private var web: WebController
+    @StateObject private var speaker = Speaker()
     @ObservedObject private var history: History
     /// The reader's choice, as a percent of the system's text size (Settings, Display, Text Size).
     @AppStorage("textSize") private var textSize = 100
@@ -43,6 +44,11 @@ struct ArticleView: View {
                             }
                         }
                         Button { web.find() } label: { Label("Find in Article", systemImage: "magnifyingglass") }
+                        if web.article != nil || speaker.active {
+                            Button { speaker.active ? speaker.stop() : listen() } label: {
+                                Label(speaker.active ? "Stop Listening" : "Listen", systemImage: speaker.active ? "stop.circle" : "headphones")
+                            }
+                        }
                         if let address = web.onlineAddress, let article = web.article {
                             ShareLink(item: address, subject: Text(article.title)) { Label("Share", systemImage: "square.and.arrow.up") }
                             Button { web.openOnline() } label: { Label("Open on Wikipedia", systemImage: "safari") }
@@ -79,6 +85,15 @@ struct ArticleView: View {
                         .disabled(textSize >= ArticleView.sizes.last!)
                 }
             }
+            .safeAreaInset(edge: .bottom) {
+                if speaker.active { ListenBar(speaker: speaker) }
+            }
+            // The page follows along, a part at a time; the reading place is kept as it moves.
+            .onChange(of: speaker.current) { index in
+                // The title, said first, is not in the page.
+                if index == 0 { web.jump(to: nil) } else { web.showSpoken(index - 1) }
+            }
+            .onDisappear { speaker.stop() }
             .sheet(item: $web.note) { note in
                 NoteView(note: note) { url in
                     web.note = nil
@@ -127,6 +142,15 @@ struct ArticleView: View {
         let wanted = Double(chosen) / systemScale(UIApplication.shared.preferredContentSizeCategory)
         let nearest = sizes.min { abs(Double($0) - wanted) < abs(Double($1) - wanted) }!
         defaults.set(nearest, forKey: "textSize")
+    }
+
+    /// Reads the article on screen aloud, from its title down.
+    private func listen() {
+        guard let article = web.article else { return }
+        Task {
+            let parts = await web.readableText()
+            speaker.start([Speaker.Part(text: article.title, isHeading: true)] + parts, title: article.title, language: web.language)
+        }
     }
 
     private func step(_ direction: Int) {
@@ -193,5 +217,39 @@ struct NoteView: View {
             return .handled
         })
         .presentationDetents([.fraction(0.35), .large])
+    }
+}
+
+/// The controls while an article is read aloud: the previous and next section, pause and play, the
+/// speed, and stop. The Lock Screen has the same, but for the speed.
+struct ListenBar: View {
+    @ObservedObject var speaker: Speaker
+
+    var body: some View {
+        HStack(spacing: 18) {
+            Button { speaker.previousSection() } label: { Label("Previous Section", systemImage: "backward.end.fill") }
+            Button { speaker.paused ? speaker.resume() : speaker.pause() } label: {
+                Label(speaker.paused ? "Play" : "Pause", systemImage: speaker.paused ? "play.fill" : "pause.fill")
+            }
+            Button { speaker.nextSection() } label: { Label("Next Section", systemImage: "forward.end.fill") }
+            Text(speaker.section)
+                .font(.footnote)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityIdentifier("listening-section")
+            Menu {
+                Picker("Speed", selection: $speaker.rate) {
+                    ForEach(Speaker.Rate.allCases) { Text($0.name).tag($0) }
+                }
+            } label: {
+                Text(speaker.rate.name).font(.footnote.monospacedDigit())
+            }
+            .accessibilityLabel("Speed")
+            Button { speaker.stop() } label: { Label("Stop Listening", systemImage: "xmark") }
+        }
+        .labelStyle(.iconOnly)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(.bar)
     }
 }
