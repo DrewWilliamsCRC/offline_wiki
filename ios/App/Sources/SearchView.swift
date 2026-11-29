@@ -105,8 +105,21 @@ struct SearchView: View {
     private func act(on link: Link) {
         switch link {
         case .article(let path):
-            // An article this copy lacks still opens, to the page that says so.
-            stack = [Reading(article: library.article(at: path) ?? Library.Article(title: path, path: path))]
+            // An article this copy lacks still opens, to the page that says so. One that has been
+            // read or saved opens where the reader left it.
+            let article = library.article(at: path) ?? Library.Article(title: path, path: path)
+            stack = [Reading(article: article, position: history.position(of: article.path))]
+        case .title(let title):
+            // The article with that title if there is one; otherwise the search, to choose from.
+            let path = title.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: " ", with: "_")
+            if library.article(at: path) != nil {
+                act(on: .article(path))
+            } else {
+                stack = []
+                query = title
+            }
+        case .random:
+            if let article = library.randomArticle() { stack = [Reading(article: article)] }
         case .search(let words):
             stack = []
             query = words

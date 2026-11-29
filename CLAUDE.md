@@ -473,7 +473,20 @@ Things to know:
   also tries a capital first letter, as Wikipedia does. An address in another language than the
   file's name gives is answered with a note, not the article of the same name. What comes in is
   untrusted: only a path or words are taken from it, never an address to load.
-  `testOpensItsOwnAddresses` needs `XCUIApplication.open`, from iOS 16.4.
+  `testOpensItsOwnAddresses` needs `XCUIApplication.open`, from iOS 16.4. `open?title=` opens the
+  article with that title (spaces as underscores) or else searches for it; `random` opens a
+  random article.
+- **Shortcuts, Siri and Spotlight** reach the app through the same `Requests` (`Requests.shared`,
+  which the app's `@StateObject` is). `Intents.swift` holds the App Intents (Open Article, Search,
+  Random, Open Wikipedia Address), each `openAppWhenRun`, and the `AppShortcutsProvider` phrases;
+  Open Wikipedia Address in a share-sheet shortcut is #39's way in from Safari. `Spotlight.swift`
+  keeps the device's index to the articles in Recently read and Saved (`History` calls it when
+  either list is stored, a two-second debounce; the first update of a run clears the domain), each
+  item's identifier the article's path; `RootView.onContinueUserActivity(CSSearchableItemActionType)`
+  opens it, where it was left. `testSpotlightFindsARecentArticle` drives the Home Screen's search:
+  a drag down opens it (tapping its Search button does not, in the simulator); it is an app of its
+  own (`com.apple.Spotlight`); and the app must be left in the background, not ended, or Spotlight
+  starts it without the test's `WIKI_DIR`. The intents themselves are not run by any test.
 - **The search screen's last line says how old the copy is** ("Wikipedia as of June 2026", from
   the file's name). Past six months it adds that a newer copy may be out and opens Downloads. It
   never checks the catalog itself: the app uses the network only when asked.
