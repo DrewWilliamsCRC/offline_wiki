@@ -251,8 +251,12 @@ and keep how far you read them. Swipe a row to remove it from either list; Clear
 read. A wikipedia.org address pasted into the search field finds its article. Other apps and
 shortcuts can open `wikireader://article/<title>` (the title as a Wikipedia address spells it, such
 as `Capital_city`), `wikireader://search?q=<words>`, or
-`wikireader://open?url=<a wikipedia.org address>`. Like the Android app, it opens where you left
-it. Wikipedia and its index are kept out of iCloud and computer backups: they would use tens of
+`wikireader://open?url=<a wikipedia.org address>`, as well as `wikireader://open?title=<title>`
+and `wikireader://random`. The articles you read or saved can be found from the Home Screen's search
+(Spotlight), and open where you left them. In the Shortcuts app, and to Siri, it offers Open
+Article, Search Wiki Reader, Open a Random Article and Open Wikipedia Address; a shortcut that
+shows in the share sheet and runs Open Wikipedia Address on what it is given opens a page from
+Safari in Wiki Reader. Like the Android app, it opens where you left it. Wikipedia and its index are kept out of iCloud and computer backups: they would use tens of
 gigabytes there, and can be downloaded again.
 
 It passes its tests in the iPhone and iPad simulators against the full Wikipedia file, and runs on

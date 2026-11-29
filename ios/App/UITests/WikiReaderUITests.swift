@@ -480,6 +480,54 @@ final class WikiReaderUITests: XCTestCase {
         XCTAssertTrue(heading.isHittable, "the article jumped away from where the reader was")
     }
 
+    /// The app's addresses for a title (the article if one has that title, else a search for it)
+    /// and for a random article: what Shortcuts and Siri ask for through the app's intents.
+    func testOpensByTitleAndAtRandom() throws {
+        guard #available(iOS 16.4, *) else { throw XCTSkip("opening an address from a test needs iOS 16.4") }
+        XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: 15))
+        app.open(URL(string: "wikireader://open?title=Capital%20city")!)
+        XCTAssertTrue(app.navigationBars["Capital city"].waitForExistence(timeout: 20), "a title did not open its article")
+
+        // No article is called this, so the search shows what there is.
+        app.open(URL(string: "wikireader://open?title=photosyn")!)
+        XCTAssertTrue(app.staticTexts["Photosynthesis"].waitForExistence(timeout: 15), "a title with no article did not search")
+        XCTAssertEqual(app.searchFields.firstMatch.value as? String, "photosyn")
+
+        app.open(URL(string: "wikireader://random")!)
+        XCTAssertTrue(app.buttons["Sections"].waitForExistence(timeout: 20), "no random article opened")
+    }
+
+    /// An article read in the app can be found from the Home Screen's search, and opens in the app.
+    func testSpotlightFindsARecentArticle() throws {
+        _ = openArticle(typing: "photosyn", choosing: "Photosynthesis")
+        sleep(5) // the device's index is brought in step a moment after the lists change
+        // Left in the background rather than ended: started again from the search, it would not
+        // have the test's WIKI_DIR, and so no Wikipedia to show.
+        app.navigationBars.buttons.firstMatch.tap()
+        XCUIDevice.shared.press(.home)
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        // The Home Screen is up once its icons are. (An iPhone's also has a Search button; an iPad's not.)
+        XCTAssertTrue(springboard.icons.firstMatch.waitForExistence(timeout: 10), "the Home Screen did not appear")
+        sleep(1)
+        // A drag down from the middle of the Home Screen opens its search, as for a person. (Tapping
+        // the Search button does not, in the simulator.)
+        let from = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.62))
+        from.press(forDuration: 0.05, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)))
+        // The search is an app of its own on recent iOS, SpringBoard's on older.
+        let spotlight = XCUIApplication(bundleIdentifier: "com.apple.Spotlight")
+        let results = spotlight.wait(for: .runningForeground, timeout: 5) ? spotlight : springboard
+        sleep(2)
+        results.typeText("Photosynthesis")
+        // Wiki Reader's own result, not Safari's history or a web suggestion of the same name.
+        let result = results.cells.matching(NSPredicate(format: "label == %@", "Photosynthesis, Wiki Reader")).firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 20), "the search found no article from Wiki Reader")
+        if !result.isHittable { results.swipeUp() } // out from under the keyboard
+        shot("27-spotlight")
+        result.tap()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 20), "the app did not open")
+        XCTAssertTrue(app.navigationBars["Photosynthesis"].waitForExistence(timeout: 20), "the article did not open")
+    }
+
     /// Searches for `query`, opens the result titled `title`, and returns the article's heading.
     private func openArticle(typing query: String, choosing title: String) -> XCUIElement {
         let field = app.searchFields.firstMatch

@@ -207,6 +207,7 @@ final class History: ObservableObject {
         if let kept = UserDefaults.standard.dictionary(forKey: History.positionsKey) as? [String: Double] {
             positions = kept
         }
+        Spotlight.show(saved + articles) // in step with the lists, whatever an earlier version left
     }
 
     /// Puts an article at the top of the list. One that was there keeps how far it was read.
@@ -269,10 +270,12 @@ final class History: ObservableObject {
 
     private func storeRecent() {
         if let data = try? JSONEncoder().encode(articles) { UserDefaults.standard.set(data, forKey: History.key) }
+        Spotlight.show(saved + articles)
     }
 
     private func storeSaved() {
         if let data = try? JSONEncoder().encode(saved) { try? data.write(to: History.savedFile, options: .atomic) }
+        Spotlight.show(saved + articles)
     }
 
     /// Whether an article, rather than the search screen, was showing when the app was last seen.

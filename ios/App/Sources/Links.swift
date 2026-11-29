@@ -6,11 +6,17 @@ import SwiftUI
 ///   wikireader://article/<path>            an article, by its path in the file (`Capital_city`)
 ///   wikireader://search?q=<words>          the search screen with those words in its field
 ///   wikireader://open?url=<address>        the article at a wikipedia.org address
-/// What comes in is untrusted: only a path or words are taken from it, never an address to load.
+///   wikireader://open?title=<title>        the article with that title, or a search for it
+///   wikireader://random                    a random article
+/// Shortcuts and Siri ask for the same things through the app's intents (Intents.swift), and
+/// Spotlight for an article by its path. What comes in is untrusted: only a path, a title or words
+/// are taken from it, never an address to load.
 enum Link: Equatable {
     case article(String)
     case search(String)
     case wikipedia(language: String, path: String)
+    case title(String)
+    case random
 
     static let scheme = "wikireader"
 
@@ -26,8 +32,14 @@ enum Link: Equatable {
         case "search":
             self = .search(item("q") ?? "")
         case "open":
+            if let title = item("title"), !title.trimmingCharacters(in: .whitespaces).isEmpty {
+                self = .title(title)
+                return
+            }
             guard let address = item("url").flatMap(URL.init(string:)), let page = Link.page(address) else { return nil }
             self = .wikipedia(language: page.language, path: page.path)
+        case "random":
+            self = .random
         default:
             return nil
         }
@@ -81,5 +93,8 @@ enum Link: Equatable {
 /// that arrives before there is a Wikipedia to show waits until there is.
 @MainActor
 final class Requests: ObservableObject {
+    /// One for the app: the intents that Shortcuts and Siri run hand their requests to it.
+    static let shared = Requests()
+
     @Published var pending: Link?
 }

@@ -1,3 +1,4 @@
+import CoreSpotlight
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -7,7 +8,7 @@ struct WikiReaderApp: App {
     @StateObject private var store = LibraryStore()
     @StateObject private var history = History()
     @StateObject private var downloads = Downloads.shared
-    @StateObject private var requests = Requests()
+    @StateObject private var requests = Requests.shared
 
     init() {
         ArticleView.adoptSystemTextSize()
@@ -68,6 +69,12 @@ struct RootView: View {
             guard let link = Link(url) else { return }
             downloads.showing = false
             requests.pending = link
+        }
+        // An article chosen in the device's search (see Spotlight), by its path.
+        .onContinueUserActivity(CSSearchableItemActionType) { activity in
+            guard let path = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String, !path.isEmpty else { return }
+            downloads.showing = false
+            requests.pending = .article(path)
         }
         // Here rather than on the screens beneath, which can change while it is up.
         .sheet(isPresented: $downloads.showing) {
