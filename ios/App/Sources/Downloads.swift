@@ -2,6 +2,7 @@ import CryptoKit
 import Foundation
 import UIKit
 import UserNotifications
+import WikiCore
 
 /// Downloads a book from the `Catalog` into the app's Documents folder, where `LibraryStore` looks
 /// for Wikipedia. One book at a time, through a background URL session: iOS carries the transfer
@@ -181,6 +182,12 @@ final class Downloads: NSObject, ObservableObject {
     func lacksOnlyExtras(_ book: Catalog.Book) -> Bool {
         book.files.filter { !Catalog.Book.isExtra($0.name) }.allSatisfy(Downloads.isHere)
             && !book.files.filter { Catalog.Book.isExtra($0.name) }.allSatisfy(Downloads.isHere)
+    }
+
+    /// Whether `book`'s extras include places to list in Nearby: a places file that holds more than
+    /// its header. A dictionary's holds none.
+    static func offersNearby(_ book: Catalog.Book) -> Bool {
+        book.files.contains { $0.name.hasSuffix(".places") && $0.size > Int64(PlaceIndex.headerSize) }
     }
 
     /// Bytes of `book`'s extras still to download.

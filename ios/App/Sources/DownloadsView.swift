@@ -117,7 +117,7 @@ struct DownloadsView: View {
         }
         // A book that is here but for its words and places: readable, with those still to add.
         if downloads.lacksOnlyExtras(book) && !(mine && downloads.problem != nil) {
-            let more = "Searching inside articles and Nearby can be added: \(Downloads.gb(downloads.extrasToGo(book)))."
+            let more = "Searching inside articles\(Downloads.offersNearby(book) ? " and Nearby" : "") can be added: \(Downloads.gb(downloads.extrasToGo(book)))."
             return Look(state: "On this device: \(snapshot). \(more)", first: downloads.running ? nil : "Add", second: downloads.running ? nil : "Delete")
         }
         if mine, let problem = downloads.problem {

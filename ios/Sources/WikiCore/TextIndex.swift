@@ -28,8 +28,10 @@ public final class TextIndex {
     private let docs: UnsafeRawPointer
     private let wordStarts: UnsafeRawPointer
     private let text: UnsafeRawPointer
+    private let textLength: Int
     private let listStarts: UnsafeRawPointer
     private let postings: UnsafeRawPointer
+    private let postingsLength: Int
 
     /// The index file that belongs to a ZIM file.
     public static func file(for zim: URL) -> URL { URL(fileURLWithPath: zim.path + ".words") }
@@ -75,8 +77,10 @@ public final class TextIndex {
         docs = start + u64(32)
         wordStarts = start + u64(40)
         text = start + u64(48)
+        textLength = u64(56)
         listStarts = start + u64(64)
         postings = start + u64(72)
+        postingsLength = u64(80)
     }
 
     deinit { munmap(UnsafeMutableRawPointer(mutating: base), mappedSize) }
@@ -118,6 +122,8 @@ public final class TextIndex {
                 }
             }
             if agreed {
+                // A damaged file can name a doc that is not there; Kotlin's reader throws there.
+                guard doc >= 0, doc < docCount else { return found }
                 found.append(TextIndex.u32(docs, doc * 4))
                 guard let next = first.next() else { return found }
                 doc = next
@@ -142,6 +148,8 @@ public final class TextIndex {
 
     private func compareWord(_ n: Int, _ word: [UInt8]) -> Int {
         let from = TextIndex.u32(wordStarts, n * 4), to = TextIndex.u32(wordStarts, n * 4 + 4)
+        // A damaged file's word that does not fit its text matches nothing, rather than read astray.
+        guard from <= to, to <= textLength else { return 1 }
         for i in 0..<min(to - from, word.count) {
             let d = Int(text.load(fromByteOffset: from + i, as: UInt8.self)) - Int(word[i])
             if d != 0 { return d }
@@ -159,8 +167,9 @@ public final class TextIndex {
 
         init(_ index: TextIndex, word: Int) {
             postings = index.postings
-            at = TextIndex.u32(index.listStarts, word * 4)
-            end = TextIndex.u32(index.listStarts, word * 4 + 4)
+            // Kept within the postings, whatever a damaged file says.
+            end = min(TextIndex.u32(index.listStarts, word * 4 + 4), index.postingsLength)
+            at = min(TextIndex.u32(index.listStarts, word * 4), end)
             length = end - at
         }
 
@@ -169,13 +178,14 @@ public final class TextIndex {
             guard at < end else { return nil }
             var value = 0, shift = 0
             while true {
+                guard at < end else { return nil } // a number cut off by the end of the list
                 let b = Int(postings.load(fromByteOffset: at, as: UInt8.self))
                 at += 1
                 value |= (b & 0x7F) << shift
                 if b & 0x80 == 0 { break }
                 shift += 7
             }
-            doc = doc < 0 ? value : doc + value
+            doc = doc < 0 ? value : doc &+ value
             return doc
         }
 

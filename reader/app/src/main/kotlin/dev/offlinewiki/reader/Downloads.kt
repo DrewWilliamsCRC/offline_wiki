@@ -108,6 +108,13 @@ object Downloads {
         return essential.all { sizeOf(it.name) == it.size } && extras.any { sizeOf(it.name) != it.size }
     }
 
+    /**
+     * Whether [book]'s extras include places to list in Nearby: a places file that holds more than
+     * its header. A dictionary's holds none.
+     */
+    fun offersNearby(book: Catalog.Book): Boolean =
+        book.files.any { it.name.endsWith(".places") && it.size > wikireader.core.PlaceIndex.HEADER_SIZE }
+
     /** Bytes of [book]'s extras still to download. */
     fun extrasToGo(book: Catalog.Book): Long =
         book.files.filter { (it.name.endsWith(".words") || it.name.endsWith(".places")) && sizeOf(it.name) != it.size }.sumOf { it.size }

@@ -31,7 +31,9 @@ object Where {
 
     /**
      * Calls [done] once, on the main thread, with the location or with why there is none. A fix
-     * from the last ten minutes will do; otherwise it waits up to half a minute for a new one.
+     * from the last ten minutes will do; otherwise every provider that is on is asked (indoors GPS
+     * may never answer where the network can), the first answer is taken, and it waits up to half
+     * a minute for one.
      */
     @Suppress("MissingPermission") // checked by the caller, with allowed()
     fun find(activity: Activity, done: (Location?, String?) -> Unit) {
@@ -51,32 +53,40 @@ object Where {
         }
         val main = Handler(Looper.getMainLooper())
         var answered = false
+        var failures = 0
+        val cancels = ArrayList<CancellationSignal>()
+        val listeners = ArrayList<LocationListener>()
+        lateinit var giveUp: Runnable
         fun answer(location: Location?, why: String?) {
             if (answered) return
             answered = true
+            main.removeCallbacks(giveUp)
+            cancels.forEach { it.cancel() }
+            listeners.forEach { runCatching { manager.removeUpdates(it) } }
             done(location, why)
         }
-        val giveUp = Runnable { answer(null, "Your location could not be found in time. Try again where the sky can be seen.") }
+        giveUp = Runnable { answer(null, "Your location could not be found in time. Try again where the sky can be seen.") }
         main.postDelayed(giveUp, 30_000)
-        val provider = providers.first()
-        if (Build.VERSION.SDK_INT >= 30) {
-            val cancel = CancellationSignal()
-            manager.getCurrentLocation(provider, cancel, activity.mainExecutor) { location ->
-                main.removeCallbacks(giveUp)
-                answer(location, if (location == null) "Your location could not be found." else null)
-            }
-        } else {
-            @Suppress("DEPRECATION")
-            manager.requestSingleUpdate(provider, object : LocationListener {
-                override fun onLocationChanged(location: Location) {
-                    main.removeCallbacks(giveUp)
-                    answer(location, null)
+        for (provider in providers) {
+            if (Build.VERSION.SDK_INT >= 30) {
+                val cancel = CancellationSignal().also { cancels += it }
+                manager.getCurrentLocation(provider, cancel, activity.mainExecutor) { location ->
+                    // A provider with nothing to say leaves it to the others, until all have failed.
+                    if (location != null) answer(location, null)
+                    else if (++failures == providers.size) answer(null, "Your location could not be found.")
                 }
-                @Deprecated("Deprecated in Java")
-                override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) = Unit
-                override fun onProviderEnabled(provider: String) = Unit
-                override fun onProviderDisabled(provider: String) = Unit
-            }, Looper.getMainLooper())
+            } else {
+                val listener = object : LocationListener {
+                    override fun onLocationChanged(location: Location) = answer(location, null)
+                    @Deprecated("Deprecated in Java")
+                    override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) = Unit
+                    override fun onProviderEnabled(provider: String) = Unit
+                    override fun onProviderDisabled(provider: String) = Unit
+                }
+                listeners += listener
+                @Suppress("DEPRECATION")
+                manager.requestSingleUpdate(provider, listener, Looper.getMainLooper())
+            }
         }
     }
 
