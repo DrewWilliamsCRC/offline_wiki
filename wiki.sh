@@ -230,7 +230,10 @@ gradle_build() {
   (cd "$READER_DIR" && ANDROID_HOME="$ANDROID_SDK" ./gradlew --no-daemon -q "$@")
 }
 
-# Build <wikipedia>.zim.idx, the title index Wiki Reader searches instead of Kiwix's much larger one.
+# Build <wikipedia>.zim.idx, the title index Wiki Reader searches instead of Kiwix's much larger one,
+# then <wikipedia>.zim.words and .places, from every article: the words of its opening paragraphs,
+# for searching inside articles, and its coordinates, for listing what is nearby. Those read every
+# article, which for all of Wikipedia takes several minutes.
 cmd_index() {
   local zim popular
   zim="$(local_zim)"
@@ -242,6 +245,7 @@ cmd_index() {
   # park and good, so a dictionary is ranked by the length of its entries alone.
   case "$(basename "$zim")" in wiktionary_*)
     "$INDEXER" build "$zim"
+    "$INDEXER" articles "$zim"
     return ;;
   esac
   popular="$(ls -t "$ZIM_DIR"/wikipedia_en_top_nopic_*.zim 2>/dev/null | head -1 || true)"
@@ -251,6 +255,7 @@ cmd_index() {
     popular="$(ls -t "$ZIM_DIR"/wikipedia_en_top_nopic_*.zim | head -1)"
   fi
   if [ "$popular" = "$zim" ]; then "$INDEXER" build "$zim"; else "$INDEXER" build "$zim" "$popular"; fi
+  "$INDEXER" articles "$zim"
 }
 
 # Build the Wiki Reader app. The file is named after its content, so a changed build gets a new name.
@@ -449,7 +454,13 @@ cmd_push() {
     done
   fi
   push_file "$app" "$app_folder"
-  [ "${1:-}" = kiwix ] || push_file "$zim.idx" "$folder" mutable
+  if [ "${1:-}" != kiwix ]; then
+    push_file "$zim.idx" "$folder" mutable
+    # Searching inside articles and Nearby; the app does without them if they are not there.
+    for extra in "$zim.words" "$zim.places"; do
+      [ ! -f "$extra" ] || push_file "$extra" "$folder" mutable
+    done
+  fi
   push_file "$zim" "$folder"
   echo "done. On the e-reader, open its file manager, go to $APP_FOLDER and tap $(basename "$app") to install it."
   if [ "${1:-}" = kiwix ]; then
@@ -545,14 +556,15 @@ cmd_update() {
       for old in "$ZIM_DIR"/"${BOOK}_${flavor}"_*.zim; do
         [ -e "$old" ] || continue
         echo "removing $(basename "$old") from this Mac to make room for the new snapshot"
-        rm -f "$old" "$old.idx" "$old.sha256"
+        rm -f "$old" "$old.idx" "$old.words" "$old.places" "$old.sha256"
       done
     fi
     cmd_fetch "$flavor"
   fi
   # From here on, index and push must mean this snapshot, whatever else is lying in the folder.
   USE_ZIM="$ZIM_DIR/$latest"
-  [ "$USE_ZIM.idx" -nt "$USE_ZIM" ] || cmd_index
+  # The words come last of what "index" writes.
+  [ "$USE_ZIM.words" -nt "$USE_ZIM" ] || cmd_index
   [ -n "$(local_app)" ] || cmd_app
 
   if [ "$connected" != yes ]; then
@@ -563,7 +575,7 @@ cmd_update() {
   # finishes there may be no Wikipedia on it; if the copy is interrupted, run update again.
   device_matching "$folder" "${BOOK}_${flavor}_" | while read -r id name; do
     case "$name" in
-      "$latest" | "$latest.idx") ;;
+      "$latest" | "$latest.idx" | "$latest.words" | "$latest.places") ;;
       *)
         echo "removing $name from the e-reader"
         mtp_query mtp-delfile -n "$id" > /dev/null < /dev/null
@@ -573,7 +585,7 @@ cmd_update() {
   cmd_push
   # Only now that the e-reader has the new snapshot are the older copies here surplus.
   for old in "$ZIM_DIR"/"${BOOK}_${flavor}"_*.zim; do
-    [ "$old" = "$ZIM_DIR/$latest" ] || rm -f "$old" "$old.idx" "$old.sha256"
+    [ "$old" = "$ZIM_DIR/$latest" ] || rm -f "$old" "$old.idx" "$old.words" "$old.places" "$old.sha256"
   done
   echo "the e-reader is on $latest"
   echo "To offer it in the apps' Downloads too, run ./wiki.sh publish."
@@ -654,6 +666,29 @@ book_about() {
   esac
 }
 
+# Sets fsize and fsum for a file of a book to offer: the one built here ($1, when it is newer than
+# the snapshot $2, or that is gone), added to the list of files to upload ($3) unless GitHub holds
+# the same bytes; otherwise GitHub's copy. Fails if neither has it.
+offer_file() {
+  local name line
+  name="$(basename "$1")"
+  fsize="" fsum=""
+  if [ -f "$1" ] && { [ ! -f "$2" ] || [ "$1" -nt "$2" ]; }; then
+    fsum="$(shasum -a 256 "$1" | cut -d' ' -f1)"
+    fsize="$(size_of "$1")"
+    if echo "$uploaded" | grep -qE "^${name//./\\.} [0-9]+ sha256:$fsum\$"; then
+      echo "$name is already uploaded"
+    else
+      echo "$1" >> "$3"
+    fi
+    return 0
+  fi
+  line="$(echo "$uploaded" | grep -E "^${name//./\\.} [0-9]+ sha256:[0-9a-f]{64}\$" || true)"
+  [ -n "$line" ] || return 1
+  fsize="$(echo "$line" | cut -d' ' -f2)"
+  fsum="$(echo "$line" | sed -E 's/.*sha256://')"
+}
+
 # One entry of the catalog's "files": $1 = name, $2 = URL, $3 = size, $4 = SHA-256.
 catalog_file() {
   printf '        {"name": "%s", "url": "%s", "size": %s, "sha256": "%s"}' "$1" "$2" "$3" "$4"
@@ -662,6 +697,11 @@ catalog_file() {
 # Offer the newest snapshot Kiwix has of each book in PUBLISH_BOOKS to the apps: upload its index to
 # the GitHub release they read, with a catalog.json that lists each book's two files. Wikipedia
 # itself is not uploaded: the apps fetch it from Kiwix, as "fetch" does.
+#
+# Each book also lists its "extras", the files for searching inside articles and for Nearby
+# (<file>.zim.words and .places), which the apps from before them do not read. Those are offered
+# when they can be had: a book whose index is here but which there is no room to download again
+# is offered without them.
 #
 # Wikipedia goes under "books", which every version of the apps reads. Wikivoyage and Wiktionary go
 # under "more_books", which only versions that can tell them from Wikipedia read: an app from
@@ -672,7 +712,7 @@ catalog_file() {
 # room for it, which is reported. So each run brings every size up to Kiwix's newest.
 cmd_publish() {
   need gh "Install it with: brew install gh, then sign in with: gh auth login"
-  local work id name zim size want sum isize list offered=no uploaded line fetched missing=()
+  local work id name zim size want list offered=no uploaded line fetched missing=() suffix lacking extras fsize fsum isize isum
   work="$(mktemp -d)"
   # shellcheck disable=SC2064 # expanded now: the folder is local to this function
   trap "rm -rf '$work'" EXIT
@@ -694,41 +734,41 @@ cmd_publish() {
     size="$( { [ -f "$zim" ] && size_of "$zim"; } || published_size "$name")"
     [ -n "$size" ] || die "could not get the size of $name"
     want="$(published_sha256 "$zim")" # here, not inside the block below, where a failure would go unseen
-    # Its index: one built here (newer than the snapshot, if that is still here), or GitHub's.
-    sum="" isize=""
-    if [ -f "$zim.idx" ] && { [ ! -f "$zim" ] || [ "$zim.idx" -nt "$zim" ]; }; then
-      sum="$(shasum -a 256 "$zim.idx" | cut -d' ' -f1)"
-      isize="$(size_of "$zim.idx")"
-      if echo "$uploaded" | grep -qE "^$name\\.idx [0-9]+ sha256:$sum\$"; then
-        echo "$name.idx is already uploaded"
-      else
-        echo "$zim.idx" >> "$work/indexes"
-      fi
-    else
-      line="$(echo "$uploaded" | grep -E "^$name\\.idx [0-9]+ sha256:[0-9a-f]{64}\$" || true)"
-      if [ -n "$line" ]; then
-        isize="$(echo "$line" | cut -d' ' -f2)"
-        sum="$(echo "$line" | sed -E 's/.*sha256://')"
-      else
-        # Not indexed anywhere yet: download it (unless it is here already), index it, and let it go.
-        fetched=no
-        if [ ! -f "$zim" ]; then
-          if [ "$(free_in "$ZIM_DIR")" -le $((size + 2000000000)) ]; then
+    # Its index, words and places: each one built here (newer than the snapshot, if that is still
+    # here) or GitHub's. Whatever neither has means building them all, from the snapshot.
+    lacking=""
+    for suffix in idx words places; do
+      offer_file "$zim.$suffix" "$zim" /dev/null > /dev/null || lacking="$lacking $suffix"
+    done
+    if [ -n "$lacking" ]; then
+      # Download it (unless it is here already), index it, and let it go.
+      fetched=no
+      if [ ! -f "$zim" ] && [ "$(free_in "$ZIM_DIR")" -le $((size + 2000000000)) ]; then
+        case "$lacking" in
+          *idx*)
             echo "skipping $name: indexing it means downloading it ($(human "$size")), and $(human "$(free_in "$ZIM_DIR")") is free here"
-            continue
-          fi
-          echo "downloading $name ($(human "$size")) to build its index; it is deleted again afterwards"
+            continue ;;
+          *) echo "offering $name without its words and places: building them means downloading it ($(human "$size")), and $(human "$(free_in "$ZIM_DIR")") is free here" ;;
+        esac
+      else
+        if [ ! -f "$zim" ]; then
+          echo "downloading $name ($(human "$size")) to build its indexes; it is deleted again afterwards"
           WIKI_BOOK="${id%_*}" "$0" fetch "${id##*_}"
           [ -f "$zim" ] || die "$name did not arrive"
           fetched=yes
         fi
         ( USE_ZIM="$zim"; cmd_index )
         [ "$fetched" = no ] || rm -f "$zim"
-        sum="$(shasum -a 256 "$zim.idx" | cut -d' ' -f1)"
-        isize="$(size_of "$zim.idx")"
-        echo "$zim.idx" >> "$work/indexes"
       fi
     fi
+    offer_file "$zim.idx" "$zim" "$work/indexes" || die "$name.idx is neither here nor on GitHub"
+    isize="$fsize" isum="$fsum"
+    extras=""
+    for suffix in words places; do
+      offer_file "$zim.$suffix" "$zim" "$work/indexes" || continue
+      [ -z "$extras" ] || extras="$extras,"$'\n'
+      extras="$extras$(catalog_file "$name.$suffix" "https://github.com/$PUBLISH_REPO/releases/download/$PUBLISH_TAG/$name.$suffix" "$fsize" "$fsum")"
+    done
     case "$id" in wikipedia_*) list="$work/books" ;; *) list="$work/more_books" ;; esac
     [ ! -s "$list" ] || echo '    ,' >> "$list"
     offered=yes
@@ -737,14 +777,17 @@ cmd_publish() {
       printf '      "id": "%s", "title": "%s", "about": "%s",\n' "$id" "$(book_title "$name")" "$(book_about "$name")"
       echo '      "files": ['
       # The index first: it is small, and on its own it is harmless (each app looks for a .zim).
-      catalog_file "$name.idx" "https://github.com/$PUBLISH_REPO/releases/download/$PUBLISH_TAG/$name.idx" "$isize" "$sum"
+      catalog_file "$name.idx" "https://github.com/$PUBLISH_REPO/releases/download/$PUBLISH_TAG/$name.idx" "$isize" "$isum"
       echo ','
       catalog_file "$name" "$(zim_url "$name")/$name" "$size" "$want"
       echo
+      echo '      ],'
+      echo '      "extras": ['
+      [ -z "$extras" ] || echo "$extras"
       echo '      ]'
       echo '    }'
     } >> "$list"
-    echo "offering $name ($(human "$size")) and its index"
+    echo "offering $name ($(human "$size")), its index$([ -z "$extras" ] || echo ", words and places")"
   done
   [ "$offered" = yes ] || die "nothing to publish: none of $PUBLISH_BOOKS could be offered"
   {
@@ -765,8 +808,8 @@ cmd_publish() {
     gh release create "$PUBLISH_TAG" --repo "$PUBLISH_REPO" --latest=false --title "Downloads for Wiki Reader" \
       --notes "What the Wiki Reader apps download: catalog.json lists each book the apps offer (Wikipedia, Wikivoyage, Wiktionary), with the title index built for it here. The books themselves come from Kiwix (download.kiwix.org). Content from Wikipedia, Wikivoyage and Wiktionary, CC BY-SA 4.0. Made by ./wiki.sh publish." > /dev/null
   fi
-  # An index goes up only if GitHub does not already hold the same bytes: the apps check each
-  # download against the checksum in the catalog.
+  # An index (title, words or places) goes up only if GitHub does not already hold the same bytes:
+  # the apps check each download against the checksum in the catalog.
   while read -r line; do missing+=("$line"); done < "$work/indexes"
   if [ "${#missing[@]}" -gt 0 ]; then
     echo "uploading ${#missing[@]} index file(s)"

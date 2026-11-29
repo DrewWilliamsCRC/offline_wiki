@@ -1,8 +1,9 @@
 import Foundation
 import WikiCore
 
-// Compares the Swift port with the Kotlin implementation in reader/. `search`, `cat` and `sections`
-// print in the same form as the Kotlin indexer's commands, so their outputs can be diffed directly.
+// Compares the Swift port with the Kotlin implementation in reader/. `search`, `cat`, `sections`,
+// `words` and `nearby` print in the same form as the Kotlin indexer's commands, so their outputs can
+// be diffed directly.
 
 let usage = """
     usage:
@@ -10,6 +11,8 @@ let usage = """
       random <file.zim> [count]     articles as the app's random button would pick them
       cat <file.zim> <path>         an item's content (follows redirects)
       sections <file.zim> <path>    an article's section headings: level, id and title, tab-separated
+      words <file.zim> <words>      what the app would list for a search inside articles
+      nearby <file.zim> <lat> <lon> the articles the app would list as nearest that place, with meters
       normalize <file.zim> [step]   re-derive the index's normalized titles; every <step>th record
       bench <file.zim> <words>      time a search over 200 runs
     """
@@ -53,6 +56,21 @@ do {
         guard args.count >= 3, let entry = try zim.find(namespace: "C", path: args[2]) else { fail("not found") }
         for section in ArticleSections.parse(try zim.content(zim.resolve(entry))) {
             print("\(section.level)\t\(section.id)\t\(section.title)")
+        }
+
+    case "words":
+        let words = try TextIndex(url: TextIndex.file(for: zimURL))
+        guard words.zimUuid == zim.uuid else { fail("the article text index was built for a different file") }
+        for entry in words.search(args.dropFirst(2).joined(separator: " "), limit: 20) {
+            print(try zim.entry(entry).title)
+        }
+
+    case "nearby":
+        guard args.count >= 4, let lat = Double(args[2]), let lon = Double(args[3]) else { fail(usage) }
+        let places = try PlaceIndex(url: PlaceIndex.file(for: zimURL))
+        guard places.zimUuid == zim.uuid else { fail("the places index was built for a different file") }
+        for place in places.nearest(latitude: lat, longitude: lon, limit: 20) {
+            print("\(Int64(place.meters.rounded()))\t\(try zim.entry(place.entryIndex).title)")
         }
 
     case "normalize":
