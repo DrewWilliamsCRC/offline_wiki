@@ -19,8 +19,9 @@ final class WikiReaderUITests: XCTestCase {
         // This overrides what it remembers for one launch, so that each test starts at the search
         // screen whatever the one before it did.
         // And the theme and typeface the article menu chooses are the standard ones for one launch,
-        // whatever an earlier test chose.
-        app.launchArguments = ["-reading", "NO", "-theme", "system", "-typeface", "standard"]
+        // whatever an earlier test chose, and so is the book: the biggest Wikipedia, whichever one
+        // an earlier test switched to (see `noBookChosen`).
+        app.launchArguments = ["-reading", "NO", "-theme", "system", "-typeface", "standard"] + noBookChosen
         app.launch()
     }
 
@@ -173,7 +174,7 @@ final class WikiReaderUITests: XCTestCase {
 
         // Started again, the app is back in the article and at that section, not at its top.
         app.terminate()
-        app.launchArguments = []
+        app.launchArguments = noBookChosen
         app.launch()
         XCTAssertTrue(app.navigationBars["Photosynthesis"].waitForExistence(timeout: 20), "the app did not reopen the article")
         waitUntilOnScreen(heading())
@@ -254,7 +255,7 @@ final class WikiReaderUITests: XCTestCase {
     func testArticlesFollowTheSystemTextSize() throws {
         let standard = openArticle(typing: "photosyn", choosing: "Photosynthesis").frame.height
         app.terminate()
-        app.launchArguments = ["-reading", "NO", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"]
+        app.launchArguments = ["-reading", "NO", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"] + noBookChosen
         app.launch()
         let larger = openArticle(typing: "photosyn", choosing: "Photosynthesis").frame.height
         shot("19-larger-system-text")
@@ -505,27 +506,10 @@ final class WikiReaderUITests: XCTestCase {
     func testSpotlightFindsARecentArticle() throws {
         _ = openArticle(typing: "photosyn", choosing: "Photosynthesis")
         sleep(5) // the device's index is brought in step a moment after the lists change
-        // Left in the background rather than ended: started again from the search, it would not
-        // have the test's WIKI_DIR, and so no Wikipedia to show.
         backToSearch()
-        XCUIDevice.shared.press(.home)
-        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        // The Home Screen is up once its icons are. (An iPhone's also has a Search button; an iPad's not.)
-        XCTAssertTrue(springboard.icons.firstMatch.waitForExistence(timeout: 10), "the Home Screen did not appear")
-        sleep(1)
-        // A drag down from the middle of the Home Screen opens its search, as for a person. (Tapping
-        // the Search button does not, in the simulator.)
-        let from = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.62))
-        from.press(forDuration: 0.05, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)))
-        // The search is an app of its own on recent iOS, SpringBoard's on older.
-        let spotlight = XCUIApplication(bundleIdentifier: "com.apple.Spotlight")
-        let results = spotlight.wait(for: .runningForeground, timeout: 5) ? spotlight : springboard
-        sleep(2)
-        results.typeText("Photosynthesis")
         // Wiki Reader's own result, not Safari's history or a web suggestion of the same name.
-        let result = results.cells.matching(NSPredicate(format: "label == %@", "Photosynthesis, Wiki Reader")).firstMatch
-        XCTAssertTrue(result.waitForExistence(timeout: 20), "the search found no article from Wiki Reader")
-        if !result.isHittable { results.swipeUp() } // out from under the keyboard
+        let result = spotlightResult(typing: "Photosynthesis", matching: NSPredicate(format: "label == %@", "Photosynthesis, Wiki Reader"))
+        XCTAssertTrue(result.exists, "the search found no article from Wiki Reader")
         shot("27-spotlight")
         result.tap()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 20), "the app did not open")
@@ -538,7 +522,7 @@ final class WikiReaderUITests: XCTestCase {
         // Started without the arguments that hold the theme and typeface for one launch, which
         // would keep the menu's choices from taking effect.
         app.terminate()
-        app.launchArguments = ["-reading", "NO"]
+        app.launchArguments = ["-reading", "NO"] + noBookChosen
         app.launch()
         _ = openArticle(typing: "nvidia", choosing: "Nvidia")
         defer { choose("Theme", "Match System"); choose("Typeface", "Sans Serif") } // left as found
@@ -556,7 +540,7 @@ final class WikiReaderUITests: XCTestCase {
 
         // Kept: the next launch opens the article in the same theme.
         app.terminate()
-        app.launchArguments = []
+        app.launchArguments = noBookChosen
         app.launch()
         XCTAssertTrue(app.navigationBars["Nvidia"].waitForExistence(timeout: 20), "the app did not reopen the article")
         sleep(2)
@@ -596,7 +580,7 @@ final class WikiReaderUITests: XCTestCase {
     func testListenToAnArticle() throws {
         // At no volume: the simulator would otherwise read out loud.
         app.terminate()
-        app.launchArguments = ["-reading", "NO", "-speechVolume", "0"]
+        app.launchArguments = ["-reading", "NO", "-speechVolume", "0"] + noBookChosen
         app.launch()
         _ = openArticle(typing: "photosyn", choosing: "Photosynthesis")
         app.buttons["More"].tap()
@@ -686,19 +670,8 @@ final class WikiReaderUITests: XCTestCase {
         bringBackArticleWindow()
         sleep(3) // for Spotlight, which is told of the articles read a moment after
 
-        XCUIDevice.shared.press(.home)
-        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        XCTAssertTrue(springboard.icons.firstMatch.waitForExistence(timeout: 10), "the Home Screen did not appear")
-        sleep(1)
-        let from = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.62))
-        from.press(forDuration: 0.05, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)))
-        let spotlight = XCUIApplication(bundleIdentifier: "com.apple.Spotlight")
-        let results = spotlight.wait(for: .runningForeground, timeout: 5) ? spotlight : springboard
-        sleep(2)
-        results.typeText("Oxygen")
-        let result = results.cells.matching(NSPredicate(format: "label == %@", "Oxygen, Wiki Reader")).firstMatch
-        XCTAssertTrue(result.waitForExistence(timeout: 20), "the search found no article from Wiki Reader")
-        if !result.isHittable { results.swipeUp() }
+        let result = spotlightResult(typing: "Oxygen", matching: NSPredicate(format: "label == %@", "Oxygen, Wiki Reader"))
+        XCTAssertTrue(result.exists, "the search found no article from Wiki Reader")
         result.tap()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 20), "the app did not open")
         let oxygen = app.navigationBars["Oxygen"].waitForExistence(timeout: 20)
@@ -740,6 +713,11 @@ final class WikiReaderUITests: XCTestCase {
         sleep(1)
         shot("38-article-window-again")
     }
+
+    /// No book chosen, for one launch: a link or a Spotlight result of another wiki switches books
+    /// and keeps that choice (WikisUITests' `testLinksOpenInTheirOwnWiki` does), which would
+    /// otherwise open the "top" Wikipedia here, beside the full one, in the tests after it.
+    private let noBookChosen = ["-preferredBook", ""]
 
     /// See ListRows.swift: the lists' rows are buttons, and on an iPad the search is a sidebar.
     private func backToSearch() { app.backToSearch() }

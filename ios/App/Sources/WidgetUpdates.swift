@@ -16,7 +16,7 @@ enum WidgetUpdates {
         var feed = WidgetFeed.read() ?? WidgetFeed()
         let before = feed
         feed.hasWikipedia = library != nil
-        // The open book's: a tap opens the path in whatever book is open.
+        // The open book's. A tap opens it in a book of its wiki (`WidgetFeed.link`).
         if let (last, position) = history.latest(in: library?.historyWiki ?? .wikipedia) {
             let wiki = library?.historyWiki.id
             // The opening already read for this article, not for another wiki's of the same name.
@@ -40,11 +40,12 @@ enum WidgetUpdates {
             && Date().timeIntervalSince(feed.picksMade ?? .distantPast) < pickLifetime
         guard !fresh, !choosing else { return }
         choosing = true
+        let wiki = library.historyWiki.id
         DispatchQueue.global(qos: .utility).async {
             let server = ArticleServer(library: library)
             let picks = library.wellKnownArticles(pickCount).map { article in
                 WidgetFeed.Article(title: article.title, path: article.path,
-                                   summary: server.summary(of: article.path).map { WidgetFeed.shorten($0) })
+                                   summary: server.summary(of: article.path).map { WidgetFeed.shorten($0) }, wiki: wiki)
             }
             DispatchQueue.main.async {
                 choosing = false
