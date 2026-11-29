@@ -5,6 +5,12 @@ options:
   deploymentTarget:
     iOS: "16.0"
   createIntermediateGroups: true
+settings:
+  base:
+    # Here rather than on the app, so that its widget extension always has the same numbers, as
+    # App Store Connect requires. Raise them as CLAUDE.md says.
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "9"
 packages:
   # The Swift package in this folder: the ZIM reader and title-index search.
   WikiCore:
@@ -15,19 +21,24 @@ targets:
     platform: iOS
     sources:
       - App/Sources
+      - App/Shared
       - App/Assets.xcassets
       - path: App/PrivacyInfo.xcprivacy # App Store Connect checks it; see TestFlight in CLAUDE.md
         buildPhase: resources
+    # The App Group is where the app leaves the widgets their articles (App/Shared/WidgetFeed.swift).
+    entitlements:
+      path: App/WikiReader.entitlements
+      properties:
+        com.apple.security.application-groups: [group.dev.offlinewiki.reader]
     dependencies:
       - package: WikiCore
         product: WikiCore
+      - target: WikiReaderWidget # embedded in the app
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.offlinewiki.reader
         INFOPLIST_FILE: App/Info.plist
         GENERATE_INFOPLIST_FILE: NO
-        MARKETING_VERSION: "1.0"
-        CURRENT_PROJECT_VERSION: "9"
         TARGETED_DEVICE_FAMILY: "1,2" # iPhone and iPad
         SWIFT_VERSION: "5.0"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -37,6 +48,32 @@ targets:
     scheme:
       testTargets:
         - WikiReaderUITests
+  # The Home Screen and Lock Screen widgets. They read only what the app writes down for them in
+  # the App Group's container, never Wikipedia itself.
+  WikiReaderWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - App/Widget
+      - App/Shared
+    info:
+      path: App/Widget/Info.plist
+      properties:
+        CFBundleDisplayName: Wiki Reader
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: App/Widget/WikiReaderWidget.entitlements
+      properties:
+        com.apple.security.application-groups: [group.dev.offlinewiki.reader]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.offlinewiki.reader.widget
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.0"
+        CODE_SIGN_STYLE: Automatic
   # Drives the app in the simulator; see the comment at the top of the test file for how to run it.
   WikiReaderUITests:
     type: bundle.ui-testing

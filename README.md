@@ -238,29 +238,31 @@ repository.
 [ios/](ios/) holds the same reader as an app for iOS 16 and later. Its file reader and search are a
 Swift port of the Android app's; on the full Wikipedia file the two return byte-identical articles
 and the same search results in the same order. The app has a search screen (results as you type,
-recently read, a random article, and the month the copy of Wikipedia dates from) and an article
-view with back/forward, a menu of the article's sections, text size, a theme (light, sepia, dark,
-or following the device) and a serif or sans serif typeface. Its
-text starts at the size set for the whole device (Settings, Display & Brightness, Text Size), and
-A− / A+ adjust it from there. On a wide screen, an iPad's or a phone's turned sideways, the text
-keeps to a column of comfortable width, while tables can use the whole screen. A menu at the top
-saves the article to come back to, finds a word in it, reads it aloud, shares it, or opens it on
-wikipedia.org. Read aloud, with the device's own voices and no network, it goes a section at a time
-to skip by, the page follows along, and it carries on with the screen locked. A
-long press on a link shows the opening paragraph of the article it leads to, and can open, save,
-share it or copy its title. A tap on a footnote mark shows the note over the article, without
-leaving your place. Saved articles are listed on the search screen above the recently read ones,
-and keep how far you read them. Swipe a row to remove it from either list; Clear empties Recently
-read. A wikipedia.org address pasted into the search field finds its article. Other apps and
-shortcuts can open `wikireader://article/<title>` (the title as a Wikipedia address spells it, such
-as `Capital_city`), `wikireader://search?q=<words>`, or
-`wikireader://open?url=<a wikipedia.org address>`, as well as `wikireader://open?title=<title>`
-and `wikireader://random`. The articles you read or saved can be found from the Home Screen's search
+recently read, a random article, and the month the copy of Wikipedia dates from) and an article view
+with back/forward, a menu of the article's sections, text size, a theme (light, sepia, dark, or
+following the device) and a serif or sans serif typeface. Its text starts at the size set for the
+whole device (Settings, Display & Brightness, Text Size), and A− / A+ adjust it from there. On a
+wide screen, an iPad's or a phone's turned sideways, the text keeps to a column of comfortable
+width, while tables can use the whole screen. A menu at the top saves the article to come back to,
+finds a word in it, reads it aloud, shares it, or opens it on wikipedia.org. Read aloud, with the
+device's own voices and no network, it goes a section at a time to skip by, the page follows along,
+and it carries on with the screen locked. A long press on a link shows the opening paragraph of the
+article it leads to, and can open, save, share it or copy its title. A tap on a footnote mark shows
+the note over the article, without leaving your place. Saved articles are listed on the search
+screen above the recently read ones, and keep how far you read them. Swipe a row to remove it from
+either list; Clear empties Recently read. A wikipedia.org address pasted into the search field finds
+its article. Other apps and shortcuts can open `wikireader://article/<title>` (the title as a
+Wikipedia address spells it, such as `Capital_city`), `wikireader://search?q=<words>`, or
+`wikireader://open?url=<a wikipedia.org address>`, as well as `wikireader://open?title=<title>` and
+`wikireader://random`. The articles you read or saved can be found from the Home Screen's search
 (Spotlight), and open where you left them. In the Shortcuts app, and to Siri, it offers Open
-Article, Search Wiki Reader, Open a Random Article and Open Wikipedia Address; a shortcut that
-shows in the share sheet and runs Open Wikipedia Address on what it is given opens a page from
-Safari in Wiki Reader. Like the Android app, it opens where you left it. Wikipedia and its index are kept out of iCloud and computer backups: they would use tens of
-gigabytes there, and can be downloaded again.
+Article, Search Wiki Reader, Open a Random Article and Open Wikipedia Address; a shortcut that shows
+in the share sheet and runs Open Wikipedia Address on what it is given opens a page from Safari in
+Wiki Reader. Like the Android app, it opens where you left it. Two widgets go on the Home Screen or
+the Lock Screen: **Reading** shows the article you read last and how far along you are, and
+**Discover** a well-known article, a different one each hour; a tap opens the article. Wikipedia and
+its index are kept out of iCloud and computer backups: they would use tens of gigabytes there, and
+can be downloaded again.
 
 It passes its tests in the iPhone and iPad simulators against the full Wikipedia file, and runs on
 an iPhone with that file on board. `./wiki.sh` does not build or install it; the steps are by hand

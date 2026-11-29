@@ -346,6 +346,20 @@ public final class TitleIndex {
         return other ?? hit(Int.random(in: 0..<recordCount))
     }
 
+    /// An article chosen at random from those ranked at least `minRank`: with a high floor, one the
+    /// reader is likely to have heard of. Such articles are few among the records, so many are
+    /// tried, each costing one rank byte until one is high enough. Nil if none turns up.
+    public func randomArticle(minRank: Int, tries: Int = 100_000) -> Hit? {
+        guard recordCount > 0 else { return nil }
+        for _ in 0..<tries {
+            let record = Int.random(in: 0..<recordCount)
+            guard titleRanks.rank(record) >= minRank else { continue }
+            let h = hit(record)
+            if h.entryIndex == h.targetIndex { return h }
+        }
+        return nil
+    }
+
     /// One rank byte per position, with the maximum of every 256 and of every 65536 stored after
     /// them, so the best-ranked positions in any range can be found without reading the whole range.
     private struct Ranks {

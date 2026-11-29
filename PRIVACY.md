@@ -11,7 +11,8 @@ information about you.
   saved (on iPhone and iPad), how far you read each one, and the text size you chose are kept on
   the device only, and are deleted with the app. You can remove articles from either list. On
   iPhone and iPad the titles of those articles are also in the device's own search (Spotlight),
-  which is kept on the device too; an article removed from both lists leaves it.
+  which is kept on the device too; an article removed from both lists leaves it. The widgets show
+  the article you read last from a small file the app keeps for them on the device.
 - **The network is used only to download, when you ask.** On its Downloads screen the app fetches
   the list of what can be downloaded and the search indexes from this project's page on GitHub
   (github.com and the servers it uses to deliver files), and Wikipedia itself from Kiwix

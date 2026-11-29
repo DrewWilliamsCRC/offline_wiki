@@ -117,6 +117,29 @@ final class Library {
         return article(hit, in: files.zim)
     }
 
+    /// The rank of an article the reader is likely to have heard of. The index builder gives those
+    /// in Kiwix's selection of the most-read articles 100 more than their length and the links to
+    /// them earn (see IndexBuilder.rankArticles in reader/indexer), which alone rarely pass 85. Of
+    /// the selected ones, 150 keeps the long and much-linked: at 120, a day's picks included
+    /// Interstate 68 and a protein kinase.
+    static let wellKnownRank = 150
+
+    /// Up to `count` different well-known articles, chosen at random, for the widget. A Wikipedia
+    /// too small to have that many (the one about Ray Charles) makes up the rest with any article.
+    func wellKnownArticles(_ count: Int) -> [Article] {
+        guard let files = try? open(), let index = files.index else { return [] }
+        var chosen: [Article] = []
+        var seen = Set<String>()
+        for attempt in 0..<(count * 4) where chosen.count < count {
+            let hit = attempt < count * 2 ? index.randomArticle(minRank: Library.wellKnownRank) : index.randomArticle()
+            // A list makes a poor thing to discover.
+            guard let hit, let article = article(hit, in: files.zim), !article.title.hasPrefix("List of"),
+                  seen.insert(article.path).inserted else { continue }
+            chosen.append(article)
+        }
+        return chosen
+    }
+
     /// The language of this copy, from its file's name (`wikipedia_en_...`); nil if the name says none.
     var language: String? {
         let parts = fileName.split(separator: "_")

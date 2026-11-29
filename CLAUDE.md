@@ -325,6 +325,10 @@ copies the one the owner's Lighthouse Mobile app uses, on the same team.
 - **An API key cannot create the App Store Connect record.** It is made once on the website (Apps,
   +, New App), choosing the bundle ID from the list; until then an upload is refused. Testers are added there too: TestFlight, an
   internal group with access to every build, and its members, each already a user of the team.
+- **The widget's bundle id and the App Group need provisioning** on the developer account. The
+  upload script signs automatically with `-allowProvisioningUpdates`, so its first run after the
+  widget came in registers them; that changes the owner's account, so ask first. Simulator builds
+  need neither.
 - **A build stops opening 90 days after its upload.** Upload a new one before then, even with no
   change.
 - **The App Store listing** (texts, age rating answers, review notes, and how its screenshots are
@@ -498,6 +502,19 @@ Things to know:
   a drag down opens it (tapping its Search button does not, in the simulator); it is an app of its
   own (`com.apple.Spotlight`); and the app must be left in the background, not ended, or Spotlight
   starts it without the test's `WIKI_DIR`. The intents themselves are not run by any test.
+- **The widgets** (`App/Widget`, a WidgetKit extension, `dev.offlinewiki.reader.widget`) are
+  Reading (the article read last, with how far along) and Discover (a well-known article an hour),
+  on the Home Screen and the Lock Screen. They never open Wikipedia: an extension has too little
+  memory, and the file is the app's. The app writes `widget.json` into the App Group
+  `group.dev.offlinewiki.reader` (`WidgetFeed`, in `App/Shared`, which both targets compile):
+  the article read last each time it leaves the screen, and 24 picks with their openings when it
+  comes forward with another file or picks a day old (`WidgetUpdates`). A pick is an article
+  ranked at least `Library.wellKnownRank` (150: Kiwix's selection of the most-read, long and much
+  linked), never a "List of". A tap opens `wikireader://article/<path>`. The extension needs no
+  privacy manifest of its own: it uses none of the APIs that want a reason. `WidgetUITests`
+  (`TEST_RUNNER_WIDGET=1`) adds both to the simulator's Home Screen through SpringBoard and taps
+  one; it changes that Home Screen, so it runs only when asked. Its version numbers are the
+  app's: `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` are set for the whole project.
 - **The search screen's last line says how old the copy is** ("Wikipedia as of June 2026", from
   the file's name). Past six months it adds that a newer copy may be out and opens Downloads. It
   never checks the catalog itself: the app uses the network only when asked.
