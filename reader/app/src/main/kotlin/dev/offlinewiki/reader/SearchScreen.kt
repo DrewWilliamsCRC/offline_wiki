@@ -26,13 +26,16 @@ import java.util.concurrent.Executors
  * The search box and its results; with an empty box it lists recently read articles instead, each
  * with how far it was read. [open] is given an article's path and how far down it to start: where
  * the reader left off for a recently read one, the top for a search result. The last line of
- * that list leads to the downloads screen, [onDownloads].
+ * that list leads to the downloads screen, [onDownloads]; the one before it, when the book knows
+ * where its articles are, to [onNearby], which answers with [showNearby]. After the titles that
+ * match, a last line searches the words of the articles themselves, when the book has them.
  */
 class SearchScreen(
     private val activity: Activity,
     private val library: Library,
     private val history: History,
     private val onDownloads: () -> Unit,
+    private val onNearby: () -> Unit,
     private val open: (path: String, position: Float) -> Unit,
 ) {
     /**
@@ -187,6 +190,26 @@ class SearchScreen(
 
     private fun row(article: Library.Article) = Row(article.title, article.path, article.foundAs?.let { "also: $it" })
 
+    /** Searches the words of the articles for [query]: slower than titles, and wanted less often, so only when asked. */
+    private fun searchInside(query: String) {
+        val mine = ++generation
+        note.text = "Searching inside articles…"
+        note.visibility = View.VISIBLE
+        worker.execute {
+            val found = runCatching { library.searchWords(query, LIMIT) { mine != generation } }.getOrDefault(emptyList()).map(::row)
+            main.post {
+                if (mine == generation) display(found, if (found.isEmpty()) "No article's opening paragraphs hold all those words." else "Inside articles: \u201C$query\u201D")
+            }
+        }
+    }
+
+    /** What Nearby found, or why it found nothing, in place of the list until something is typed. */
+    fun showNearby(places: List<Library.Nearby>, why: String? = null) {
+        generation++
+        val found = places.map { Row(it.article.title, it.article.path, Where.distance(it.meters)) }
+        display(found, why ?: if (found.isEmpty()) "Nothing in this copy is within 200 km of you." else "Nearby")
+    }
+
     /** A recently read article, which opens where the reader left it and says how far that is. */
     private fun row(entry: History.Entry): Row {
         val percent = (entry.position * 100).toInt()
@@ -205,12 +228,14 @@ class SearchScreen(
         val mine = ++generation
         if (query.isEmpty()) {
             val recent = history.list().map(::row)
-            display(recent + downloadsRow(), library.indexProblem ?: if (recent.isEmpty()) "Type a title to search." else "Recently read")
+            val nearby = if (library.hasPlaces) listOf(Row("Nearby", "", "Articles about the places around you", action = onNearby)) else emptyList()
+            display(recent + nearby + downloadsRow(), library.indexProblem ?: if (recent.isEmpty()) "Type a title to search." else "Recently read")
             return
         }
         worker.execute {
             val found = runCatching { library.search(query, LIMIT) { mine != generation } }.getOrDefault(emptyList()).map(::row)
-            main.post { if (mine == generation) display(found, if (found.isEmpty()) library.indexProblem ?: "No titles match." else null) }
+            val inside = if (library.hasWords) listOf(Row("Search inside articles", "", "for \u201C$query\u201D", action = { searchInside(query) })) else emptyList()
+            main.post { if (mine == generation) display(found + inside, if (found.isEmpty()) library.indexProblem ?: "No titles match." else null) }
         }
     }
 

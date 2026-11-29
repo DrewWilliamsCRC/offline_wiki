@@ -115,6 +115,11 @@ struct DownloadsView: View {
             let arrived = mine && downloads.doing == "Done"
             return Look(state: arrived ? "Downloaded. It is ready to read." : "On this device: \(snapshot).", first: "Open", second: delete)
         }
+        // A book that is here but for its words and places: readable, with those still to add.
+        if downloads.lacksOnlyExtras(book) && !(mine && downloads.problem != nil) {
+            let more = "Searching inside articles and Nearby can be added: \(Downloads.gb(downloads.extrasToGo(book)))."
+            return Look(state: "On this device: \(snapshot). \(more)", first: downloads.running ? nil : "Add", second: downloads.running ? nil : "Delete")
+        }
         if mine, let problem = downloads.problem {
             return Look(state: problem, first: "Try again", second: older != nil ? "Delete" : nil)
         }
@@ -143,7 +148,7 @@ struct DownloadsView: View {
             dismiss()
         case "Delete": confirming = Confirming(book: book, replace: false)
         case "Replace": confirming = Confirming(book: book, replace: true)
-        default: downloads.start(book) // Download, Update, Carry on, Try again
+        default: downloads.start(book) // Download, Update, Carry on, Try again, Add
         }
     }
 

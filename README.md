@@ -61,7 +61,8 @@ for iOS too. The JDK must be version 17 or newer; 21 is the one this is built an
 
 ```sh
 ./wiki.sh fetch     # English Wikipedia; resumes if interrupted, verified against Kiwix's checksum
-./wiki.sh index     # the title index Wiki Reader searches (under a minute; about 750 MB)
+./wiki.sh index     # the indexes Wiki Reader searches: titles (a minute; 750 MB), then the words and
+                    # places of every article (about 10 minutes; 480 MB)
 ./wiki.sh app       # the Wiki Reader app
 ./wiki.sh status    # what is ready so far
 ```
@@ -81,7 +82,7 @@ there to copy into. Then plug the e-reader in with a USB cable, unlock it, and c
 transfer" if it asks.
 
 ```sh
-./wiki.sh push            # Wikipedia and its index into the Wikipedia folder (and the app into Download)
+./wiki.sh push            # Wikipedia and its indexes into the Wikipedia folder (and the app into Download)
 ./wiki.sh verify device   # optional: reads Wikipedia back and re-checks it (as slow as the copy)
 ```
 
@@ -144,7 +145,15 @@ or two swapped ("berln" finds Berlin, "the beatls" The Beatles, "newyork" New Yo
 such titles are added after the others. The first letter has to be right, and a query shorter than
 five characters, spaces included, gets none.
 
-- It searches **titles**, not article text. For full-text search, use Kiwix with the same file.
+- It searches **titles** as you type. **Search inside articles**, the last line under the titles,
+  looks for every word you typed in the title and opening paragraphs (the first 60 words) of each
+  article, best-known first: "theory relativity" finds Special relativity and Albert Einstein. It
+  needs the book's `.zim.words` file, which `./wiki.sh index` builds and the app downloads with
+  the book. For the whole text of every article, use Kiwix with the same file.
+- **Nearby** lists the articles about the places around you, nearest first, with how far each is,
+  from the book's `.zim.places` file. It asks for the location the first time and uses it only on
+  the device. It needs a device that can tell where it is: a phone can, without a network; many
+  e-readers cannot.
 - The `nopic` build has no images. Wiki Reader hides what they leave behind: empty picture frames,
   the place-name labels of location maps, and captions such as "Flag" and "Coat of arms".
 - Links that leave Wikipedia cannot open; the app says so.

@@ -47,7 +47,10 @@ or affiliated with the Wikimedia Foundation or Kiwix. It has no ads, accounts or
 - **Target audience:** your choice. "13 and over" or older keeps the app out of the Families
   programme and its extra requirements.
 - **Data safety:** the app collects and shares no user data. Downloads go over HTTPS. There is no
-  account, so nothing to delete on request.
+  account, so nothing to delete on request. Nearby uses the device's location (approximate and
+  precise) on the device only, to look up the places in a file beside the book, and does not keep
+  it: Play counts data processed only on the device as not collected, so answer "No" for location
+  too. If the form asks anyway, it is "processed ephemerally", for "app functionality".
 - **News app:** No. **Government app:** No. **Financial features:** None. **Health:** None.
 
 ## Permissions, if Play asks
@@ -57,3 +60,6 @@ or affiliated with the Wikimedia Foundation or Kiwix. It has no ads, accounts or
   download of tens of gigabytes takes hours, so it carries on with the app in the background, with
   a notification showing how far it has got. Foreground service type: data sync, user-initiated.
 - No storage permission: the reader chooses one folder with Android's folder picker.
+- `ACCESS_COARSE_LOCATION`, `ACCESS_FINE_LOCATION`: Nearby, which lists the articles about the
+  places around the reader, asks for them when it is first opened, and uses them while the app is
+  in use only (no background location). The location stays on the device.

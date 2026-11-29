@@ -21,6 +21,11 @@ information about you.
   information about you is sent with those requests. Reading never uses the network.
 - **Files.** On Android the app reads and writes only in the one folder you choose for it. On
   iPhone and iPad it uses its own folder, and a folder you choose if you point it at one.
+- **Location, for Nearby only.** When you open Nearby, which lists the articles about the places
+  around you, the app asks to use the device's location while it is open. The location is found on
+  the device, used there to look up the places listed in a file beside the book, and then let go:
+  it is not stored, and never sent anywhere. If you do not allow it, everything else works as
+  before.
 - **Notifications** show how a download is getting on (Android), or say that one has finished or
   stopped (iPhone and iPad, if you allow them when the first download starts). They are made on the
   device, and nothing is sent.

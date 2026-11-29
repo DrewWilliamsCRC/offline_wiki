@@ -20,7 +20,7 @@ published by Kiwix (the `nopic` build: every article, no images, 52.7 GB). Two t
 ```sh
 ./wiki.sh help            # every command
 ./wiki.sh fetch           # download + checksum the Wikipedia file into data/zim/
-./wiki.sh index           # build data/zim/<file>.zim.idx
+./wiki.sh index           # build data/zim/<file>.zim.idx, then its .words and .places
 ./wiki.sh app             # build data/app/wiki-reader-<hash>.apk
 ./wiki.sh push            # app + index + Wikipedia to the e-reader (skips what is already there)
 ./wiki.sh update          # move to Kiwix's newest snapshot end to end
@@ -48,6 +48,9 @@ $I random data/zim/<file>.zim [count]   # articles as the app's Random button wo
 $I cat data/zim/<file>.zim <Path>       # an article's bytes (follows redirects)
 $I sections data/zim/<file>.zim <Path>  # its section headings, as the app's Sections menu lists them
 $I notes data/zim/<file>.zim <Path>...  # the note each footnote mark leads to, as the Android app shows it
+$I articles data/zim/<file>.zim         # build its .words and .places from every article (after build)
+$I words data/zim/<file>.zim <words>    # what "Search inside articles" would list, with timing
+$I nearby data/zim/<file>.zim <lat> <lon>   # what Nearby would list there, with meters
 $I info data/zim/<file>.zim
 ```
 
@@ -133,9 +136,14 @@ Kiwix .zim ──indexer──▶ <file>.zim.idx ─┐
 - **core** (plain Kotlin, no Android): `ZimFile` reads the archive (directory entries by binary
   search, zstd clusters with a small cache); `TitleIndex` memory-maps and searches the index;
   `SearchText.normalize` turns titles and queries into the form the index is sorted in;
-  `ArticleSections` finds an article's headings for the Sections menu.
+  `ArticleSections` finds an article's headings for the Sections menu; `TextIndex` and
+  `PlaceIndex` read the words and places of the articles (below).
 - **indexer** (JVM, runs on the Mac): `IndexBuilder` holds every title in memory, ranks, sorts and
-  writes the index. Needs about 3 GB of heap for full Wikipedia and takes under a minute.
+  writes the index. Needs about 3 GB of heap for full Wikipedia and takes under a minute. `indexer
+  articles` then reads every article's HTML (`ArticlePass`, a cluster at a time, in parallel) and
+  writes the words and places (`TextIndexBuilder`, `PlaceIndexBuilder`): about 9 minutes for full Wikipedia
+  (June 2026) on this Mac with others at work, 22 s for the "top" build, and at most 4.4 GB of
+  memory, hence the indexer's 6 GB heap.
 - **app** (Android): one activity swapping a `SearchScreen` and a `ReaderScreen`. Plain views and a
   WebView; no AndroidX, no JavaScript. The network is used only by the Downloads screen.
 
@@ -144,6 +152,24 @@ Things that span files:
 - **The index format is a contract between `IndexBuilder.write` and `TitleIndex`.** Its layout is
   documented at the top of `TitleIndex.kt`. Change the layout and you must bump
   `TitleIndex.VERSION`, rebuild the index and push it again; the app refuses other versions.
+- **Two more files beside each book, both optional: `<file>.zim.words` and `<file>.zim.places`**
+  (#44, #45). Their layouts are at the top of `TextIndex.kt` and `PlaceIndex.kt`, contracts like
+  the title index's, each with its own version, and each with a Swift reader in WikiCore that
+  `ci/compare.sh` holds to the Kotlin. The apps use them only if they carry the `.zim`'s UUID, and
+  do without them otherwise.
+  - **Searching inside articles** (`TextIndex`): the words of each article's title and first 60
+    words of its opening paragraphs, normalized as titles are, stop words left out. The articles
+    are numbered by the title index's rank (`TitleIndex.articleRanks`), so each word's list of
+    articles is in rank order and a search, which wants every word, stops at its first matches.
+    Our own index rather than Kiwix's Xapian one, which is GPL. Only articles ranked at least
+    `MIN_ARTICLE_RANK` are in it. "top": 5 MB; full Wikipedia: 459 MB, for 7.3 million articles and 4.1 million
+    words; a search takes about 4 ms on this Mac.
+  - **Nearby** (`PlaceIndex`): each article's coordinates, from the page's own (`wgCoordinates`,
+    which newer builds and Wikivoyage have) or else its first `<span class="geo">`, sorted by a
+    0.1° grid. A search reads the cells around the place a ring at a time until the next ring can
+    only hold farther ones, within 200 km; near a pole, rows out of reach are skipped. Distances
+    are haversine, with degrees turned into radians the same way in both languages so that they
+    round alike. Wikivoyage: 29,548 places; "top": 6,853; full Wikipedia: 1,332,750 (21 MB).
 - **`SearchText.normalize` is shared by the indexer and the app and must give identical results in
   both.** Changing it invalidates existing indexes without changing their version.
 - **Search** is binary search for the query's prefix range, then the best-ranked entries of that
@@ -449,6 +475,11 @@ Things to know:
   `TEST_RUNNER_WIKI_DIR` (clones of them, `cp -c`, take no room) and skips without them. It reads
   in each, then checks that each lists only its own history and names itself, and that the
   downloads screen heads each wiki (with a catalog of its own, through `WIKI_CATALOG`).
+- **`ArticleIndexesUITests`** needs Wikivoyage with its words and places in `TEST_RUNNER_WIKI_DIR`
+  (`indexer build`, then `indexer articles`). It searches inside articles, and opens Nearby at
+  Shibuya through `-nearbyAt <lat>,<lon>`, which `Locator` reads in place of the device's
+  location: a test cannot move the simulator. `xcrun simctl location <device> set <lat>,<lon>`
+  does, by hand.
 - **Four more UI tests use the network.** `testDownloadsListsWhatCanBeDownloaded` reads the published
   catalog. `NoticeUITests` (`TEST_RUNNER_DOWNLOAD=1`) downloads the 0.3 GB build with the app sent
   to the home screen, waits for the notification that it is ready, taps it, and deletes the book

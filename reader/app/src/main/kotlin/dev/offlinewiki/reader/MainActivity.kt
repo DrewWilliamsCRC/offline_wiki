@@ -16,6 +16,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import kotlin.concurrent.thread
 
 /**
  * The app's only window: a search screen and a reader screen, one shown at a time, and the
@@ -135,7 +136,7 @@ class MainActivity : Activity() {
         }
         val history = History(this, library.historyWiki)
         val readerScreen = ReaderScreen(this, library, history, onBack = ::goBack, onSearch = ::showSearch)
-        val searchScreen = SearchScreen(this, library, history, onDownloads = ::showDownloads) { path, position ->
+        val searchScreen = SearchScreen(this, library, history, onDownloads = ::showDownloads, onNearby = ::nearby) { path, position ->
             readerScreen.open(path, position)
             show(readerScreen.view)
         }
@@ -220,7 +221,7 @@ class MainActivity : Activity() {
      */
     private fun letGo(names: Set<String>) {
         val open = library?.name ?: return
-        if (open !in names && "$open.idx" !in names) return
+        if (listOf("", ".idx", ".words", ".places").none { open + it in names }) return
         search?.let { root.removeView(it.view); it.close() }
         reader?.let { root.removeView(it.view); it.close() }
         release()
@@ -229,6 +230,45 @@ class MainActivity : Activity() {
         library = null
         history = null
         Runtime.getRuntime().gc()
+    }
+
+    /**
+     * Nearby: asks for the location the first time, then lists the articles about the places
+     * around it on the search screen.
+     */
+    private fun nearby() {
+        if (!Where.allowed(this)) {
+            Where.ask(this) // answered in onRequestPermissionsResult
+            return
+        }
+        val screen = search ?: return
+        val library = library ?: return
+        screen.showNearby(emptyList(), "Finding where you are…")
+        Where.find(this) { location, why ->
+            if (search !== screen) return@find
+            if (location == null) {
+                screen.showNearby(emptyList(), why)
+                return@find
+            }
+            thread(name = "nearby") {
+                val found = runCatching { library.nearby(location.latitude, location.longitude, 60) }.getOrDefault(emptyList())
+                runOnUiThread { if (search === screen) screen.showNearby(found) }
+            }
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != Where.REQUEST) return
+        if (Where.allowed(this)) {
+            nearby()
+        } else {
+            search?.showNearby(
+                emptyList(),
+                "Wiki Reader may not use this device's location, so it cannot list what is near. It can be allowed in Settings, Apps, Wiki Reader, Permissions.",
+            )
+        }
     }
 
     private fun closeDownloads() {

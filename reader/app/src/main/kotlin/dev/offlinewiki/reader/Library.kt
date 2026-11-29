@@ -1,6 +1,8 @@
 package dev.offlinewiki.reader
 
 import android.content.Context
+import wikireader.core.PlaceIndex
+import wikireader.core.TextIndex
 import wikireader.core.TitleIndex
 import wikireader.core.ZimFile
 import java.nio.channels.ClosedChannelException
@@ -45,10 +47,22 @@ class Library private constructor(private val folder: Folder, private val doc: F
 
     class Item(val mimeType: String, val bytes: ByteArray)
 
-    private class Files(val zim: ZimFile, val index: TitleIndex?, val indexProblem: String?) {
+    /**
+     * The open files. [words] and [places], for searching inside articles and for Nearby, are
+     * optional, and used only if they were built for this file.
+     */
+    private class Files(
+        val zim: ZimFile,
+        val index: TitleIndex?,
+        val indexProblem: String?,
+        val words: TextIndex? = null,
+        val places: PlaceIndex? = null,
+    ) {
         fun close() {
             runCatching { zim.close() }
             runCatching { index?.close() }
+            runCatching { words?.close() }
+            runCatching { places?.close() }
         }
     }
 
@@ -111,6 +125,27 @@ class Library private constructor(private val folder: Folder, private val doc: F
     }
 
     fun randomArticle(): Article? = read { f -> f.index?.randomArticle(random)?.let { article(f.zim, it) } }
+
+    /** Whether this copy can be searched by the words of its articles: their index is beside it. */
+    val hasWords: Boolean get() = runCatching { read { it.words != null } }.getOrDefault(false)
+
+    /** Whether this copy knows where its articles are: their places are beside it. */
+    val hasPlaces: Boolean get() = runCatching { read { it.places != null } }.getOrDefault(false)
+
+    /** Up to [limit] articles whose title and opening paragraphs hold every word of [query], best first. */
+    fun searchWords(query: String, limit: Int, cancelled: () -> Boolean): List<Article> = read { f ->
+        f.words?.search(query, limit, cancelled)?.map { entry -> f.zim.entry(entry).let { Article(it.title, it.path) } } ?: emptyList()
+    }
+
+    /** An article near where the reader is, [meters] away. */
+    class Nearby(val article: Article, val meters: Double)
+
+    /** Up to [limit] articles nearest the place, nearest first, within 200 km. */
+    fun nearby(latitude: Double, longitude: Double, limit: Int): List<Nearby> = read { f ->
+        f.places?.nearest(latitude, longitude, limit)?.map { p ->
+            Nearby(f.zim.entry(p.entryIndex).let { Article(it.title, it.path) }, p.meters)
+        } ?: emptyList()
+    }
 
     /** Where an article path really leads once redirects are followed; null if this copy lacks it. */
     fun resolvePath(path: String): String? = read { f -> f.zim.find('C', path)?.let(f.zim::resolve)?.path }
@@ -189,12 +224,29 @@ class Library private constructor(private val folder: Folder, private val doc: F
                 index.close()
                 return Files(zim, null, "Titles cannot be searched: $indexName was built for a different file. Download it again from Downloads.")
             }
-            return Files(zim, index, null)
+            fun <T : java.io.Closeable> extra(suffix: String, open: (java.nio.channels.FileChannel, String) -> T, uuid: (T) -> ByteArray): T? {
+                val found = folder.find(doc.name + suffix) ?: return null
+                val opened = runCatching { open(folder.channel(found), found.name) }.getOrNull() ?: return null
+                if (uuid(opened).contentEquals(zim.uuid)) return opened
+                opened.close()
+                return null
+            }
+            return Files(
+                zim, index, null,
+                extra(".words", ::TextIndex) { it.zimUuid },
+                extra(".places", ::PlaceIndex) { it.zimUuid },
+            )
         }
 
-        /** Tells one state of the files from another: which file, and the size and date of it and its index. */
-        private fun stampOf(folder: Folder, zim: Folder.Doc): String =
-            listOf(zim, folder.find(zim.name + ".idx")).joinToString("|") { "${it?.name}:${it?.size}:${it?.modified}" }
+        /**
+         * Tells one state of the files from another: which file, and the size and date of it, its
+         * index, and its words and places, so that any of them arriving later is noticed.
+         */
+        private fun stampOf(folder: Folder, zim: Folder.Doc): String {
+            val docs = folder.list().associateBy { it.name } // one listing, not one per file
+            return listOf(zim, docs[zim.name + ".idx"], docs[zim.name + ".words"], docs[zim.name + ".places"])
+                .joinToString("|") { "${it?.name}:${it?.size}:${it?.modified}" }
+        }
 
         /**
          * Prefers a file that has its index. Of each book only its newest snapshot counts, so that

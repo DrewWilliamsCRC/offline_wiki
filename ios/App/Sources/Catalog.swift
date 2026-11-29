@@ -8,7 +8,9 @@ import Foundation
 /// Wikipedia is listed under "books" and the others under "more_books", which versions of the app
 /// from before they could be told apart do not read. This one reads both, as one list.
 struct Catalog: Decodable {
-    /// A book and its index; `files` in the order to download them, the small index first.
+    /// A book and its index; `files` in the order to download them: the small index first, then the
+    /// book's words and places (its "extras", for searching inside articles and for Nearby) when the
+    /// catalog has them, and the book itself last, so that it is used only once all is here.
     struct Book: Codable, Identifiable, Equatable {
         let id: String
         let title: String
@@ -16,6 +18,30 @@ struct Catalog: Decodable {
         let files: [Remote]
 
         var size: Int64 { files.reduce(0) { $0 + $1.size } }
+
+        private enum CodingKeys: String, CodingKey { case id, title, about, files, extras }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            id = try container.decode(String.self, forKey: .id)
+            title = try container.decode(String.self, forKey: .title)
+            about = try container.decode(String.self, forKey: .about)
+            let listed = try container.decode([Remote].self, forKey: .files)
+            let extras = try container.decodeIfPresent([Remote].self, forKey: .extras) ?? []
+            files = listed.filter { !$0.name.hasSuffix(".zim") } + extras + listed.filter { $0.name.hasSuffix(".zim") }
+        }
+
+        /// Kept with the extras among the files, as `Downloads` stores the book it is downloading.
+        func encode(to encoder: Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(id, forKey: .id)
+            try container.encode(title, forKey: .title)
+            try container.encode(about, forKey: .about)
+            try container.encode(files, forKey: .files)
+        }
+
+        /// Whether a file is one of a book's extras: its words or its places.
+        static func isExtra(_ name: String) -> Bool { name.hasSuffix(".words") || name.hasSuffix(".places") }
     }
 
     /// One file to download, with what it must come to.
@@ -75,7 +101,7 @@ struct Catalog: Decodable {
             throw Problem(message: "the list of downloads has no .zim file for \(book.title)")
         }
         for file in catalog.books.flatMap(\.files) {
-            let plain = file.name.range(of: #"^[A-Za-z0-9][A-Za-z0-9_.-]*\.zim(\.idx)?$"#, options: .regularExpression) != nil
+            let plain = file.name.range(of: #"^[A-Za-z0-9][A-Za-z0-9_.-]*\.zim(\.idx|\.words|\.places)?$"#, options: .regularExpression) != nil
             let checksum = file.sha256.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil
             guard plain, file.url.scheme == "https", file.size > 0, checksum else {
                 throw Problem(message: "the list of downloads names a file this app cannot take: \(file.name)")

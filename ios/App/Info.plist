@@ -35,6 +35,9 @@
 	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<!-- Nearby (NearbyView): asked while that screen is in use; the location stays on the device. -->
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Nearby lists the articles about the places around you. Your location is used on this device only, and never sent anywhere.</string>
 	<!-- These two make the app's Documents folder a place files can be put: over USB from the
 	     Finder, and in the Files app under "On My iPhone". That is how Wikipedia gets in. -->
 	<key>UIFileSharingEnabled</key>

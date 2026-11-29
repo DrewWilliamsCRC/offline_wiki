@@ -105,7 +105,7 @@ final class LibraryStore: ObservableObject {
     /// changes neither the size nor the date that `stamp` reads.
     nonisolated static func keepOutOfBackups(in folder: URL) {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
-        for name in names where name.hasSuffix(".zim") || name.hasSuffix(".zim.idx") {
+        for name in names where [".zim", ".zim.idx", ".zim.words", ".zim.places"].contains(where: name.hasSuffix) {
             keepOutOfBackups(folder.appendingPathComponent(name))
         }
     }
@@ -140,10 +140,10 @@ final class LibraryStore: ObservableObject {
         }
     }
 
-    /// Tells one state of the files from another: which file, and the size and date of it and of
-    /// its index.
+    /// Tells one state of the files from another: which file, and the size and date of it, its
+    /// index, and its words and places, so that any of them arriving later is noticed.
     private static func stamp(of zim: URL) -> String {
-        [zim.path, zim.path + ".idx"].map { path in
+        [zim.path, zim.path + ".idx", zim.path + ".words", zim.path + ".places"].map { path in
             let attributes = try? FileManager.default.attributesOfItem(atPath: path)
             let size = (attributes?[.size] as? NSNumber)?.int64Value ?? -1
             let date = (attributes?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0

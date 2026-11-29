@@ -73,8 +73,9 @@ object Downloads {
         }.sortedDescending()
     }
 
-    /** A Wikipedia file with everything that goes with it: its index, and parts of either. */
-    private fun withCompanions(zim: String): List<String> = listOf("", ".idx", ".part", ".idx.part").map { zim + it }
+    /** A book's file with everything that goes with it: its index, words and places, and parts of any. */
+    private fun withCompanions(zim: String): List<String> =
+        listOf("", ".idx", ".words", ".places").flatMap { listOf(zim + it, zim + it + ".part") }
 
     /** Every file [deleteOlder] or [delete] would remove for [book], whether there or not. */
     fun filesOf(book: Catalog.Book): List<String> =
@@ -96,6 +97,20 @@ object Downloads {
 
     /** Whether [book] would fit if its older snapshots were deleted first. */
     fun roomIfReplaced(book: Catalog.Book): Boolean = free() + olderSize(book) >= book.size - have(book) + MARGIN
+
+    /**
+     * Whether [book] is here but for its extras (its words and places): readable, and searchable by
+     * title, with searching inside articles and Nearby still to come. A book downloaded before the
+     * catalog listed extras is in this state.
+     */
+    fun lacksOnlyExtras(book: Catalog.Book): Boolean {
+        val (extras, essential) = book.files.partition { it.name.endsWith(".words") || it.name.endsWith(".places") }
+        return essential.all { sizeOf(it.name) == it.size } && extras.any { sizeOf(it.name) != it.size }
+    }
+
+    /** Bytes of [book]'s extras still to download. */
+    fun extrasToGo(book: Catalog.Book): Long =
+        book.files.filter { (it.name.endsWith(".words") || it.name.endsWith(".places")) && sizeOf(it.name) != it.size }.sumOf { it.size }
 
     /** Whether all of [book] is here: each file at its full size. One copied over USB counts too. */
     fun complete(book: Catalog.Book): Boolean = book.files.all { sizeOf(it.name) == it.size }
@@ -281,7 +296,12 @@ object Downloads {
 
     /** "the index", or the book's wiki: "Wikivoyage". */
     private fun what(book: Catalog.Book, file: Catalog.Remote) =
-        if (file.name.endsWith(".idx")) "the index" else Wiki.of(book.id)?.name ?: "Wikipedia"
+        when {
+            file.name.endsWith(".idx") -> "the index"
+            file.name.endsWith(".words") -> "the words of its articles"
+            file.name.endsWith(".places") -> "its places"
+            else -> Wiki.of(book.id)?.name ?: "Wikipedia"
+        }
 
     fun gb(bytes: Long): String = if (bytes >= 1_000_000_000) "%.1f GB".format(bytes / 1e9) else "%.0f MB".format(bytes / 1e6)
 
