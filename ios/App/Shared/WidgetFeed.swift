@@ -13,6 +13,9 @@ struct WidgetFeed: Codable, Equatable {
         var summary: String?
         /// How far down it the reader got: 0 at its top, 1 at its end.
         var progress: Double?
+        /// The wiki the article is from (`Wiki.id`), as Wikipedia and Wikivoyage both have a
+        /// "Paris"; nil in a file written before there were others.
+        var wiki: String?
     }
 
     /// False when there is no Wikipedia on the device to read.
