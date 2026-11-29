@@ -127,7 +127,7 @@ class MainActivity : Activity() {
             )
             return
         }
-        val history = History(this)
+        val history = History(this, library.historyWiki)
         val readerScreen = ReaderScreen(this, library, history, onBack = ::goBack, onSearch = ::showSearch)
         val searchScreen = SearchScreen(this, library, history, onDownloads = ::showDownloads) { path, position ->
             readerScreen.open(path, position)
@@ -197,6 +197,11 @@ class MainActivity : Activity() {
             letGo = ::letGo,
             onClose = ::closeDownloads,
             onReady = ::start,
+            onChoose = { book ->
+                Library.choose(this, book)
+                start()
+            },
+            onDelete = { book -> Library.forget(this, book) },
         )
         downloads = screen
         root.addView(screen.view, MATCH, MATCH)

@@ -3,8 +3,9 @@ import WikiCore
 
 /// One article, with back/forward through the articles reached from it, a menu of its sections
 /// and a text size control, and a menu to save it, find a word in it, share it or open it on
-/// wikipedia.org. `position` is how far down it to start: 0 for the top, up to 1.
+/// its wiki's site. `position` is how far down it to start: 0 for the top, up to 1.
 struct ArticleView: View {
+    let library: Library
     let article: Library.Article
     let position: Double
     @StateObject private var web: WebController
@@ -20,6 +21,7 @@ struct ArticleView: View {
     private static let sizes = [80, 90, 100, 115, 130, 150, 175, 200]
 
     init(library: Library, article: Library.Article, position: Double, history: History) {
+        self.library = library
         self.article = article
         self.position = position
         _web = StateObject(wrappedValue: WebController(library: library, history: history))
@@ -37,10 +39,10 @@ struct ArticleView: View {
                     Menu {
                         // Only an article that is filed in the history can be saved, so not "Not found".
                         if let article = web.article {
-                            if history.isSaved(article.path) {
-                                Button { history.removeSaved(path: article.path) } label: { Label("Remove from Saved", systemImage: "bookmark.slash") }
+                            if history.isSaved(article.path, in: library.historyWiki) {
+                                Button { history.removeSaved(path: article.path, in: library.historyWiki) } label: { Label("Remove from Saved", systemImage: "bookmark.slash") }
                             } else {
-                                Button { history.addSaved(article) } label: { Label("Save", systemImage: "bookmark") }
+                                Button { history.addSaved(article, in: library.historyWiki) } label: { Label("Save", systemImage: "bookmark") }
                             }
                         }
                         Button { web.find() } label: { Label("Find in Article", systemImage: "magnifyingglass") }
@@ -51,7 +53,7 @@ struct ArticleView: View {
                         }
                         if let address = web.onlineAddress, let article = web.article {
                             ShareLink(item: address, subject: Text(article.title)) { Label("Share", systemImage: "square.and.arrow.up") }
-                            Button { web.openOnline() } label: { Label("Open on Wikipedia", systemImage: "safari") }
+                            Button { web.openOnline() } label: { Label("Open on \(library.wikiName)", systemImage: "safari") }
                         }
                         Divider()
                         Picker(selection: $theme) {

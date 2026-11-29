@@ -54,7 +54,7 @@ class SearchScreen(
     private var rows: List<Row> = emptyList()
 
     private val input = EditText(activity).apply {
-        hint = "Search Wikipedia"
+        hint = "Search ${library.wikiName}"
         textSize = 22f
         setTextColor(Color.BLACK)
         setHintTextColor(Color.DKGRAY)
@@ -177,7 +177,7 @@ class SearchScreen(
     private fun downloadsRow(): Row {
         val status = Downloads.status
         val note = when {
-            status == null || status.doing == "Done" -> "Wikipedia and its index, over Wi-Fi"
+            status == null || status.doing == "Done" -> "Wikipedia, Wikivoyage and Wiktionary, over Wi-Fi"
             Downloads.running -> "${status.book.title}: ${Downloads.gb(status.done)} of ${Downloads.gb(status.total)}"
             status.problem != null -> "Stopped: ${status.problem}"
             else -> "Paused: ${status.book.title}"

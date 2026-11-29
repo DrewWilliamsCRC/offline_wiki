@@ -374,7 +374,7 @@ class ReaderScreen(
         val external = listOf("http:", "https:", "//", "mailto:").any { href.startsWith(it, ignoreCase = true) }
         when {
             href.startsWith("#") -> web.url?.substringBefore('#')?.let { web.loadUrl(it + href) }
-            external -> Toast.makeText(activity, "That link leaves Wikipedia and needs the internet.", Toast.LENGTH_SHORT).show()
+            external -> Toast.makeText(activity, "That link leaves ${library.wikiName} and needs the internet.", Toast.LENGTH_SHORT).show()
             else -> {
                 val path = Uri.decode(href.removePrefix("./").substringBefore('#'))
                 val fragment = href.substringAfter('#', "").let { if (it.isEmpty()) "" else "#$it" }
@@ -458,7 +458,7 @@ class ReaderScreen(
                 return true
             }
             if (url.host != HOST) {
-                Toast.makeText(activity, "That link leaves Wikipedia and needs the internet.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(activity, "That link leaves ${library.wikiName} and needs the internet.", Toast.LENGTH_SHORT).show()
                 return true
             }
             // A link in the article above an open note: the note belongs to the page being left.
@@ -502,7 +502,7 @@ class ReaderScreen(
 
     private fun serve(path: String, mainFrame: Boolean): WebResourceResponse {
         val item = item(path)
-            ?: return if (mainFrame) page(MISSING_TITLE, "\"$path\" is not in this copy of Wikipedia.", 404)
+            ?: return if (mainFrame) page(MISSING_TITLE, "\"$path\" is not in this copy of ${library.wikiName}.", 404)
             else response("text/plain", ByteArray(0), 404)
         val type = item.mimeType.substringBefore(';').trim()
         if (mainFrame && item.bytes.size < 2048 && String(item.bytes).contains("http-equiv=\"refresh\"")) forwarding += path

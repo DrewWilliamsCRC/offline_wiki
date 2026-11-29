@@ -171,7 +171,7 @@ object Downloads {
         val capabilities = network.getNetworkCapabilities(network.activeNetwork)
             ?: throw IOException("There is no network. Connect to Wi-Fi and try again.")
         if (!capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)) {
-            throw IOException("Connect to Wi-Fi first: Wikipedia is too big to download over mobile data.")
+            throw IOException("Connect to Wi-Fi first: books are too big to download over mobile data.")
         }
         val needed = book.size - have(book) + MARGIN
         val free = free()
@@ -224,7 +224,7 @@ object Downloads {
                                 written += n
                                 if (written - shown >= STEP) {
                                     shown = written
-                                    status = Status(book, "Downloading ${what(file)}", base + written, book.size)
+                                    status = Status(book, "Downloading ${what(book, file)}", base + written, book.size)
                                 }
                             }
                         }
@@ -264,7 +264,7 @@ object Downloads {
                 read += n
                 if (read - shown >= STEP) {
                     shown = read
-                    status = Status(book, "Checking ${what(file)}: ${read * 100 / file.size}%", have(book), book.size)
+                    status = Status(book, "Checking ${what(book, file)}: ${read * 100 / file.size}%", have(book), book.size)
                 }
             }
         }
@@ -279,7 +279,9 @@ object Downloads {
     /** A server's refusal, which retrying will not change. */
     private class Refused(message: String) : IOException(message)
 
-    private fun what(file: Catalog.Remote) = if (file.name.endsWith(".idx")) "the index" else "Wikipedia"
+    /** "the index", or the book's wiki: "Wikivoyage". */
+    private fun what(book: Catalog.Book, file: Catalog.Remote) =
+        if (file.name.endsWith(".idx")) "the index" else Wiki.of(book.id)?.name ?: "Wikipedia"
 
     fun gb(bytes: Long): String = if (bytes >= 1_000_000_000) "%.1f GB".format(bytes / 1e9) else "%.0f MB".format(bytes / 1e6)
 

@@ -7,7 +7,8 @@ import java.nio.channels.ClosedChannelException
 import java.util.Random
 
 /**
- * The Wikipedia file in the reader's [Folder] and, if it can be used, the title index built for it.
+ * The book's file in the reader's [Folder] (a Wikipedia, Wikivoyage or Wiktionary) and, if it can be
+ * used, the title index built for it.
  *
  * The files are kept open only while the app is on screen. An open file keeps its space on the
  * disk even after it is deleted, so a reader that held on to Wikipedia in the background would
@@ -16,8 +17,17 @@ import java.util.Random
  * when it returns; anything read in between opens the files for just that read.
  */
 class Library private constructor(private val folder: Folder, private val doc: Folder.Doc, private val stamp: String) {
-    /** The Wikipedia file's name. */
+    /** The book's file name. */
     val name: String get() = doc.name
+
+    /** Which wiki this is, from its file's name (`wikivoyage_en_...`); null if the name does not say. */
+    val wiki: Wiki? get() = Wiki.of(name)
+
+    /** What the reader is told this is: "Wikivoyage". A file named otherwise is taken for Wikipedia. */
+    val wikiName: String get() = wiki?.name ?: "Wikipedia"
+
+    /** The wiki whose reading history goes with this file: one named otherwise has Wikipedia's. */
+    val historyWiki: Wiki get() = wiki ?: Wiki.WIKIPEDIA
 
     private val random = Random()
     private val gate = Any()
@@ -116,13 +126,13 @@ class Library private constructor(private val folder: Folder, private val doc: F
         private var current: Library? = null
 
         /**
-         * The Wikipedia file in the reader's folder, opened and held; null if there is none, or no
+         * The book in the reader's folder to read, opened and held; null if there is none, or no
          * folder yet. While the files there are the ones it was last opened for, this is the same
          * library as before.
          */
         fun open(context: Context): Library? {
             val folder = Folder.chosen(context)
-            val doc = folder?.let(::findZim)
+            val doc = folder?.let { findZim(it, chosen(context)) }
             val stamp = doc?.let { stampOf(folder, it) }
             current?.let {
                 if (it.stamp == stamp) return it.also(Library::hold)
@@ -143,8 +153,27 @@ class Library private constructor(private val folder: Folder, private val doc: F
         fun changed(context: Context): Boolean {
             val library = current ?: return false
             val folder = Folder.chosen(context) ?: return true
-            return library.stamp != findZim(folder)?.let { stampOf(folder, it) }
+            return library.stamp != findZim(folder, chosen(context))?.let { stampOf(folder, it) }
         }
+
+        /**
+         * Reads [book] (`Snapshot.book`, as the catalog's ids are) from now on, in place of the
+         * biggest, for as long as it is here: the downloads screen's Open.
+         */
+        fun choose(context: Context, book: String) {
+            prefs(context).edit().putString(CHOSEN, book).apply()
+        }
+
+        /** Forgets that [book] was chosen, when it is deleted: downloaded again, it is one more book, not the reader's choice. */
+        fun forget(context: Context, book: String) {
+            if (chosen(context) == book) prefs(context).edit().remove(CHOSEN).apply()
+        }
+
+        private fun chosen(context: Context): String? = prefs(context).getString(CHOSEN, null)
+
+        private fun prefs(context: Context) = context.getSharedPreferences("library", Context.MODE_PRIVATE)
+
+        private const val CHOSEN = "book"
 
         private fun openFiles(folder: Folder, doc: Folder.Doc): Files {
             val zim = ZimFile(folder.channel(doc), doc.name)
@@ -158,7 +187,7 @@ class Library private constructor(private val folder: Folder, private val doc: F
             }
             if (!index.zimUuid.contentEquals(zim.uuid)) { // an index built for another file would mislead
                 index.close()
-                return Files(zim, null, "Titles cannot be searched: $indexName was built for a different Wikipedia file. Download it again from Downloads.")
+                return Files(zim, null, "Titles cannot be searched: $indexName was built for a different file. Download it again from Downloads.")
             }
             return Files(zim, index, null)
         }
@@ -170,16 +199,20 @@ class Library private constructor(private val folder: Folder, private val doc: F
         /**
          * Prefers a file that has its index. Of each book only its newest snapshot counts, so that
          * an older copy left beside an update is not read instead, even when it is bigger. Of what
-         * is left, the biggest: the fullest Wikipedia.
+         * is left, the book the reader chose ([choose]) while it is here, and otherwise a Wikipedia
+         * before a Wikivoyage or Wiktionary, then the biggest: the fullest Wikipedia.
          */
-        private fun findZim(folder: Folder): Folder.Doc? {
+        private fun findZim(folder: Folder, chosen: String?): Folder.Doc? {
             val docs = folder.list()
             val names = docs.mapTo(HashSet()) { it.name }
             val zims = docs.filter { it.name.endsWith(".zim") }
             val indexed = zims.filter { (it.name + ".idx") in names }.ifEmpty { zims }
-            return indexed.groupBy { Snapshot.of(it.name)?.book ?: it.name }.values
+            val newest = indexed.groupBy { Snapshot.of(it.name)?.book ?: it.name }.values
                 .map { snapshots -> snapshots.maxBy { Snapshot.of(it.name)?.date ?: "" } }
-                .maxByOrNull { it.size }
+            fun isWikipedia(doc: Folder.Doc) = (Wiki.of(doc.name)?.project ?: "wikipedia") == "wikipedia"
+            return newest.firstOrNull { chosen != null && Snapshot.of(it.name)?.book == chosen }
+                ?: newest.filter(::isWikipedia).maxByOrNull { it.size }
+                ?: newest.maxByOrNull { it.size }
         }
     }
 }

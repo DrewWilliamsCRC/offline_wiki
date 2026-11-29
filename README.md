@@ -201,9 +201,21 @@ They offer the sizes Kiwix publishes, from all of English Wikipedia to a small s
 | Best-known articles | the most-read articles in full, without pictures | 3 GB |
 | Best-known articles, introductions only | the opening paragraphs of the most-read articles | 0.3 GB |
 
-The app shows the ones that are available now (see below). With more than one on the device, it
-reads the biggest; e-ink screens show pictures in grey. On iPhone and iPad, **Open** on the
-Downloads screen reads another one instead, and the search screen's last line says which is open.
+Beside Wikipedia they offer two of its sister projects, which work as well without a network:
+Wikivoyage, the travel guide, and Wiktionary, the dictionary (words of every language, explained
+in English).
+
+| Book | What is in it | About |
+|---|---|---|
+| All of English Wikivoyage, with pictures | every destination in full, with pictures | 1.1 GB |
+| All of English Wikivoyage | every destination in full, without pictures | 0.3 GB |
+| All of English Wiktionary | every word in full | 15 GB |
+
+The app shows the ones that are available now (see below), under a heading for each. With more
+than one on the device, it reads a Wikipedia, the biggest if there are several; e-ink screens
+show pictures in grey. **Open** on the Downloads screen reads another one instead. Each keeps its
+own recently read articles, and on iPhone and iPad its own saved ones, and the search screen's
+title says which is open.
 
 **Updates.** Kiwix publishes new snapshots every few months. When the Downloads screen knows of a
 newer one than the device has, it says so and offers **Update**: the new copy downloads beside the
@@ -354,6 +366,6 @@ together, and the quirks of each device.
 
 ## License
 
-The code in this repository is under the [MIT License](LICENSE). Wikipedia's articles, which
-`./wiki.sh` downloads from Kiwix and are not part of this repository, are under Wikipedia's own
-license, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+The code in this repository is under the [MIT License](LICENSE). The articles of Wikipedia,
+Wikivoyage and Wiktionary, which `./wiki.sh` and the apps download from Kiwix and are not part of
+this repository, are under their own license, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).

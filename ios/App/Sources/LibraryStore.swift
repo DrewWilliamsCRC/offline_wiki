@@ -41,7 +41,8 @@ final class LibraryStore: ObservableObject {
         // Prefer files that have their index. Of each book only its newest snapshot counts, so that
         // an older copy left beside an update is not read instead, even when it is bigger. Of what
         // is left, the book the reader chose to read (`open(book:)`) while it is here, and
-        // otherwise the biggest first: the fullest Wikipedia.
+        // otherwise a Wikipedia before a Wikivoyage or Wiktionary, then the biggest first: the
+        // fullest Wikipedia.
         let all = folders.flatMap(zimFiles)
         let indexed = all.contains(where: \.hasIndex) ? all.filter(\.hasIndex) : all
         let newest = Dictionary(grouping: indexed) { LibraryStore.book(of: $0.url) }
@@ -49,7 +50,9 @@ final class LibraryStore: ObservableObject {
         let preferred = UserDefaults.standard.string(forKey: LibraryStore.preferredKey)
         let candidates = newest.sorted { a, b in
             let (pa, pb) = (LibraryStore.book(of: a.url) == preferred, LibraryStore.book(of: b.url) == preferred)
-            return pa != pb ? pa : a.size > b.size
+            if pa != pb { return pa }
+            let (wa, wb) = (LibraryStore.isWikipedia(a.url), LibraryStore.isWikipedia(b.url))
+            return wa != wb ? wa : a.size > b.size
         }
         let found = candidates.map { LibraryStore.book(of: $0.url) }
         if found != books { books = found }
@@ -88,8 +91,11 @@ final class LibraryStore: ObservableObject {
         }
     }
 
-    /// The book a Wikipedia file belongs to: its name without the date, or the whole name.
+    /// The book a file belongs to: its name without the date, or the whole name.
     private static func book(of zim: URL) -> String { Snapshot(zim.lastPathComponent)?.book ?? zim.lastPathComponent }
+
+    /// Whether a file is a Wikipedia, or named otherwise than Kiwix names them (as test files are).
+    private static func isWikipedia(_ zim: URL) -> Bool { (Wiki(name: zim.lastPathComponent)?.project ?? "wikipedia") == "wikipedia" }
 
     /// Marks Wikipedia and its index in `folder` as not to be backed up. iOS backs up Documents to
     /// iCloud and to a computer by default, and a 53 GB file that can be downloaded again would use
@@ -174,13 +180,36 @@ final class LibraryStore: ObservableObject {
 /// The articles read most recently, newest first, with how far down each one the reader was, and
 /// whether an article was on screen when the app was last seen; and the articles the reader saved
 /// to come back to. Kept across launches, so the app can open where it was left.
+///
+/// Each article belongs to a wiki (`Wiki`): Wikipedia and Wikivoyage both have a "Paris", and
+/// each has its own place in it. Every list is kept whole, for every wiki, and each question is
+/// asked of one wiki. What was kept before there were other wikis is English Wikipedia's.
 @MainActor
 final class History: ObservableObject {
-    @Published private(set) var articles: [Library.Article] = []
+    /// One article in a list, as kept. Fields added later are optional, so that what earlier
+    /// versions kept still reads.
+    struct Entry: Codable, Equatable {
+        let title: String
+        let path: String
+        /// `Wiki.id`; nil for English Wikipedia, as everything kept before there were others.
+        var wiki: String?
+
+        init(title: String, path: String, in wiki: Wiki) {
+            self.title = title
+            self.path = path
+            self.wiki = wiki == .wikipedia ? nil : wiki.id
+        }
+
+        func belongs(to wiki: Wiki) -> Bool { (self.wiki ?? Wiki.wikipedia.id) == wiki.id }
+        var article: Library.Article { Library.Article(title: title, path: path) }
+    }
+
+    /// Recently read, newest first, at most `limit` of each wiki.
+    @Published private var recent: [Entry] = []
     /// Saved by the reader, newest first. Unlike the recent ones they stay until removed, and so does
     /// how far each was read, after the article has left the recent ones.
-    @Published private(set) var saved: [Library.Article] = []
-    /// By path: 0 at an article's top, 1 at its end. Not published: it changes with every scroll.
+    @Published private var kept: [Entry] = []
+    /// By `key(wiki:path:)`: 0 at an article's top, 1 at its end. Not published: it changes with every scroll.
     private var positions: [String: Double] = [:]
     private var saving: DispatchWorkItem?
     private static let key = "recent"
@@ -197,62 +226,85 @@ final class History: ObservableObject {
 
     init() {
         if let data = UserDefaults.standard.data(forKey: History.key),
-           let list = try? JSONDecoder().decode([Library.Article].self, from: data) {
-            articles = list
+           let list = try? JSONDecoder().decode([Entry].self, from: data) {
+            recent = list
         }
         if let data = try? Data(contentsOf: History.savedFile),
-           let list = try? JSONDecoder().decode([Library.Article].self, from: data) {
-            saved = list
+           let list = try? JSONDecoder().decode([Entry].self, from: data) {
+            kept = list
         }
         if let kept = UserDefaults.standard.dictionary(forKey: History.positionsKey) as? [String: Double] {
             positions = kept
         }
-        Spotlight.show(saved + articles) // in step with the lists, whatever an earlier version left
+        Spotlight.show(spotlit) // in step with the lists, whatever an earlier version left
+    }
+
+    /// What an article is known by, across wikis: its path in English Wikipedia, as before there
+    /// were others, and `<wiki>/<path>` in any other. Reading places are kept under it.
+    static func key(wiki: Wiki, path: String) -> String { wiki == .wikipedia ? path : "\(wiki.id)/\(path)" }
+
+    /// Recently read in `wiki`, newest first.
+    func articles(in wiki: Wiki) -> [Library.Article] { recent.filter { $0.belongs(to: wiki) }.map(\.article) }
+
+    /// Saved in `wiki`, newest first.
+    func saved(in wiki: Wiki) -> [Library.Article] { kept.filter { $0.belongs(to: wiki) }.map(\.article) }
+
+    /// The article read last in `wiki`, and how far.
+    func latest(in wiki: Wiki) -> (article: Library.Article, position: Double)? {
+        recent.first { $0.belongs(to: wiki) }.map { ($0.article, position(of: $0.path, in: wiki)) }
     }
 
     /// Puts an article at the top of the list. One that was there keeps how far it was read.
-    func add(path: String, title: String) {
-        if let first = articles.first, first.path == path, first.title == title { return }
-        let kept = articles.filter { $0.path != path }.prefix(History.limit - 1)
-        articles = [Library.Article(title: title, path: path)] + kept
+    func add(path: String, title: String, in wiki: Wiki) {
+        if let first = recent.first(where: { $0.belongs(to: wiki) }), first.path == path, first.title == title { return }
+        var others = 0
+        let kept = recent.filter { entry in
+            guard entry.belongs(to: wiki) else { return true }
+            guard entry.path != path else { return false }
+            others += 1
+            return others < History.limit
+        }
+        recent = [Entry(title: title, path: path, in: wiki)] + kept
         storeRecent()
     }
 
     /// Takes an article off the recently read list, and forgets how far it was read unless it is saved.
-    func forget(path: String) {
-        articles.removeAll { $0.path == path }
+    func forget(path: String, in wiki: Wiki) {
+        recent.removeAll { $0.belongs(to: wiki) && $0.path == path }
         storeRecent()
         save()
     }
 
-    /// Empties the recently read list. Saved articles keep their places.
-    func forgetAll() {
-        articles = []
+    /// Empties the recently read list of `wiki`. Saved articles keep their places.
+    func forgetAll(in wiki: Wiki) {
+        recent.removeAll { $0.belongs(to: wiki) }
         storeRecent()
         save()
     }
 
-    func isSaved(_ path: String) -> Bool { saved.contains { $0.path == path } }
+    func isSaved(_ path: String, in wiki: Wiki) -> Bool { kept.contains { $0.belongs(to: wiki) && $0.path == path } }
 
     /// Puts an article at the top of the saved list.
-    func addSaved(_ article: Library.Article) {
-        saved = [Library.Article(title: article.title, path: article.path)] + saved.filter { $0.path != article.path }
+    func addSaved(_ article: Library.Article, in wiki: Wiki) {
+        kept = [Entry(title: article.title, path: article.path, in: wiki)] + kept.filter { !($0.belongs(to: wiki) && $0.path == article.path) }
         storeSaved()
     }
 
     /// Takes an article off the saved list, and forgets how far it was read unless it is a recent one.
-    func removeSaved(path: String) {
-        saved.removeAll { $0.path == path }
+    func removeSaved(path: String, in wiki: Wiki) {
+        kept.removeAll { $0.belongs(to: wiki) && $0.path == path }
         storeSaved()
         save()
     }
 
-    func position(of path: String) -> Double { positions[path] ?? 0 }
+    func position(of path: String, in wiki: Wiki) -> Double { positions[History.key(wiki: wiki, path: path)] ?? 0 }
 
     /// Notes how far an article in either list has been read. Kept a moment later, or at `save`.
-    func setPosition(_ position: Double, of path: String) {
-        guard positions[path] != position, articles.contains(where: { $0.path == path }) || isSaved(path) else { return }
-        positions[path] = position
+    func setPosition(_ position: Double, of path: String, in wiki: Wiki) {
+        let key = History.key(wiki: wiki, path: path)
+        guard positions[key] != position,
+              recent.contains(where: { $0.belongs(to: wiki) && $0.path == path }) || isSaved(path, in: wiki) else { return }
+        positions[key] = position
         saving?.cancel()
         let work = DispatchWorkItem { [weak self] in self?.save() }
         saving = work
@@ -263,19 +315,23 @@ final class History: ObservableObject {
     func save() {
         saving?.cancel()
         saving = nil
-        let listed = Set(articles.map(\.path)).union(saved.map(\.path))
+        let listed = Set((recent + kept).map { History.key(wiki: Wiki(id: $0.wiki), path: $0.path) })
         positions = positions.filter { listed.contains($0.key) }
         UserDefaults.standard.set(positions, forKey: History.positionsKey)
     }
 
+    /// What Spotlight shows: the articles of both lists, of every wiki. (An article chosen there
+    /// opens in the book that is open, whichever wiki it was read in.)
+    private var spotlit: [Library.Article] { (kept + recent).map(\.article) }
+
     private func storeRecent() {
-        if let data = try? JSONEncoder().encode(articles) { UserDefaults.standard.set(data, forKey: History.key) }
-        Spotlight.show(saved + articles)
+        if let data = try? JSONEncoder().encode(recent) { UserDefaults.standard.set(data, forKey: History.key) }
+        Spotlight.show(spotlit)
     }
 
     private func storeSaved() {
-        if let data = try? JSONEncoder().encode(saved) { try? data.write(to: History.savedFile, options: .atomic) }
-        Spotlight.show(saved + articles)
+        if let data = try? JSONEncoder().encode(kept) { try? data.write(to: History.savedFile, options: .atomic) }
+        Spotlight.show(spotlit)
     }
 
     /// Whether an article, rather than the search screen, was showing when the app was last seen.

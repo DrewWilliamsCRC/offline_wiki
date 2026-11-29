@@ -17,17 +17,20 @@ import android.widget.TextView
 import kotlin.concurrent.thread
 
 /**
- * The books in the [Catalog] (each size of Wikipedia on offer), each with how much of it is here
- * and what can be done: download it, pause, carry on, open it once it has arrived, update an older
- * snapshot of it, or delete it. The download itself runs in [Downloads]; this screen looks at it
- * every couple of seconds and changes only text that has changed, which is what an e-ink screen
- * can redraw without flashing. Deleting asks first, in place, rather than in a dialog.
+ * The books in the [Catalog] (each size of Wikipedia, Wikivoyage and Wiktionary on offer, under a
+ * heading for each wiki), each with how much of it is here and what can be done: download it,
+ * pause, carry on, open it in place of the one being read, update an older snapshot of it, or
+ * delete it. The iOS app's DownloadsView says and offers the same. The download itself runs in
+ * [Downloads]; this screen looks at it every couple of seconds and changes only text that has
+ * changed, which is what an e-ink screen can redraw without flashing. Deleting asks first, in
+ * place, rather than in a dialog.
  *
  * [openWhenDone] says whether there is nothing to read yet: then a download that finishes while
  * the screen is up opens at once ([onReady]); otherwise it waits for Open, so as not to pull the
- * reader out of what they have open. [reading] is the name of the Wikipedia file open now, if
- * any: a book that is open offers no Open. [letGo] is asked to close any of the given files
- * before they are deleted, since a deleted file that is still open keeps its space.
+ * reader out of what they have open. [reading] is the name of the book's file open now, if any:
+ * every other book that is here offers Open, which [onChoose] opens in its place. [letGo] is asked
+ * to close any of the given files before they are deleted, since a deleted file that is still open
+ * keeps its space, and [onDelete] is told of a book deleted.
  */
 class DownloadScreen(
     private val activity: Activity,
@@ -36,6 +39,8 @@ class DownloadScreen(
     private val letGo: (names: Set<String>) -> Unit,
     private val onClose: () -> Unit,
     private val onReady: () -> Unit,
+    private val onChoose: (book: String) -> Unit,
+    private val onDelete: (book: String) -> Unit,
 ) {
     /** The parts of one book's entry that change: what is said, and up to two buttons. */
     private class Entry(val book: Catalog.Book, val state: TextView, val first: TextView, val second: TextView)
@@ -102,11 +107,17 @@ class DownloadScreen(
             return
         }
         body.addView(text(
-            "Each one is Wikipedia, from Kiwix, and the index that makes its titles searchable. " +
+            "Each one comes from Kiwix, with the index that makes its titles searchable. " +
                 "Downloads use Wi-Fi only, and carry on with the app closed.",
             16f,
         ), wrap(bottom = 8))
+        val headed = catalog.books.mapTo(HashSet()) { Wiki.of(it.id) }.size > 1
+        var last: Wiki? = null
         for (book in catalog.books) {
+            // A heading over the first book of each wiki, when there is more than one.
+            val wiki = Wiki.of(book.id)
+            if (headed && wiki != null && wiki != last) body.addView(text(wiki.heading, 22f, bold = true), wrap(top = 24))
+            last = wiki
             body.addView(Ui.rule(activity), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(activity, 1)).apply {
                 topMargin = Ui.dp(activity, 12)
             })
@@ -176,14 +187,18 @@ class DownloadScreen(
                 Look(if (doing.endsWith("%")) doing else "$doing: ${Downloads.gb(status.done)} of ${Downloads.gb(status.total)}", "Pause")
             }
             confirming == "Delete ${book.id}" ->
-                Look("Delete this Wikipedia from the device? It cannot be undone, but it can be downloaded again.", "Delete", "Keep")
+                Look("Delete this ${Wiki.of(book.id)?.name ?: "Wikipedia"} from the device? It cannot be undone, but it can be downloaded again.", "Delete", "Keep")
             confirming == "Replace ${book.id}" && older != null ->
                 Look("There is not room for both copies, so the $older one is deleted first: until the download finishes there is no copy of it to read.", "Replace", "Keep")
             Downloads.complete(book) -> {
-                // Open is for one that has just arrived and is not the one open already.
-                val fresh = mine && status!!.doing == "Done" && book.files.none { it.name == reading() }
-                if (fresh) Look("Downloaded. It is ready to read.", "Open")
-                else Look("On this device: $snapshot.", if (Downloads.running) null else "Delete")
+                val delete = if (Downloads.running) null else "Delete"
+                if (book.files.any { it.name == reading() }) {
+                    Look("On this device: $snapshot. This is the one open.", delete)
+                } else {
+                    // Any other book that is here can be read in its place.
+                    val arrived = mine && status!!.doing == "Done"
+                    Look(if (arrived) "Downloaded. It is ready to read." else "On this device: $snapshot.", "Open", delete)
+                }
             }
             mine && status!!.problem != null ->
                 Look(status.problem, if (status.doing == "Paused") "Carry on" else "Try again", if (older != null || have > 0) "Delete" else null)
@@ -204,11 +219,12 @@ class DownloadScreen(
         confirming = null
         when (action) {
             "Pause" -> Downloads.stop()
-            "Open" -> onReady()
+            "Open" -> onChoose(book.id)
             "Keep" -> Unit
             "Delete" -> if (asked == "Delete ${book.id}") {
                 letGo(Downloads.filesOf(book).toSet())
                 Downloads.delete(book)
+                onDelete(book.id)
             } else {
                 confirming = "Delete ${book.id}"
             }

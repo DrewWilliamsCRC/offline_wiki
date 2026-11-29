@@ -102,6 +102,9 @@ final class Downloads: NSObject, ObservableObject {
 
     static func snapshot(of book: Catalog.Book) -> Snapshot? { Snapshot(zim(of: book).name) }
 
+    /// What the reader is told the book is: "Wikivoyage".
+    static func wikiName(of book: Catalog.Book) -> String { Wiki(name: book.id)?.name ?? "Wikipedia" }
+
     /// Wikipedia files of `book` in Documents that are older snapshots than the catalog's, newest first.
     func older(_ book: Catalog.Book) -> [URL] {
         guard let date = Downloads.snapshot(of: book)?.date else { return [] }
@@ -280,7 +283,7 @@ final class Downloads: NSObject, ObservableObject {
         for file in book.files where !checking.contains(file.name) && FileManager.default.fileExists(atPath: Downloads.arrived(file.name).path) {
             checking.insert(file.name)
             holdOn()
-            let what = file.name.hasSuffix(".idx") ? "the index" : "Wikipedia"
+            let what = file.name.hasSuffix(".idx") ? "the index" : Downloads.wikiName(of: book)
             doing = "Checking \(what): 0%" // until the first progress, which comes every 512 MB
             Task {
                 let result = await Downloads.check(file) { fraction in
@@ -426,7 +429,7 @@ extension Downloads: URLSessionDownloadDelegate {
         Task { @MainActor in
             self.received[name] = totalBytesWritten
             if !self.doing.hasPrefix("Checking") {
-                self.doing = name.hasSuffix(".idx") ? "Downloading the index" : "Downloading Wikipedia"
+                self.doing = name.hasSuffix(".idx") ? "Downloading the index" : "Downloading \(self.book.map(Downloads.wikiName(of:)) ?? "Wikipedia")"
             }
             if totalBytesWritten >> 28 != (totalBytesWritten - bytesWritten) >> 28 { self.save() } // every 256 MB
             self.update()

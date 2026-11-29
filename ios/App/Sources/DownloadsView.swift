@@ -1,9 +1,10 @@
 import SwiftUI
 
-/// The books in the `Catalog` (each size of Wikipedia on offer), each with how much of it is here
-/// and what can be done: download it, pause, carry on, open it in place of the one being read,
-/// update an older snapshot of it, or delete it. The download itself runs in `Downloads`. The Android app's
-/// DownloadScreen says and offers the same.
+/// The books in the `Catalog` (each size of Wikipedia, Wikivoyage and Wiktionary on offer, under a
+/// heading for each wiki), each with how much of it is here and what can be done: download it,
+/// pause, carry on, open it in place of the one being read, update an older snapshot of it, or
+/// delete it. The download itself runs in `Downloads`. The Android app's DownloadScreen says and
+/// offers the same.
 struct DownloadsView: View {
     @EnvironmentObject private var downloads: Downloads
     @EnvironmentObject private var store: LibraryStore
@@ -29,12 +30,21 @@ struct DownloadsView: View {
     var body: some View {
         List {
             Section {
-                Text("Each one is Wikipedia, from Kiwix, and the index that makes its titles searchable. Downloads use Wi-Fi only, and carry on in the background.")
+                Text("Each one comes from Kiwix, with the index that makes its titles searchable. Downloads use Wi-Fi only, and carry on in the background.")
                     .foregroundStyle(.secondary)
             }
             if let catalog {
-                ForEach(catalog.books) { book in
-                    Section { entry(book) }
+                let headed = Set(catalog.books.map { Wiki(name: $0.id)?.id }).count > 1
+                ForEach(Array(catalog.books.enumerated()), id: \.element.id) { n, book in
+                    let wiki = Wiki(name: book.id)
+                    Section {
+                        entry(book)
+                    } header: {
+                        // A heading over the first book of each wiki, when there is more than one.
+                        if headed, let wiki, n == 0 || Wiki(name: catalog.books[n - 1].id) != wiki {
+                            Text(DownloadsView.heading(wiki))
+                        }
+                    }
                 }
             } else if let problem {
                 Section {
@@ -138,7 +148,13 @@ struct DownloadsView: View {
     }
 
     private var confirmTitle: String {
-        confirming?.replace == true ? "Replace the older copy?" : "Delete this Wikipedia?"
+        confirming?.replace == true ? "Replace the older copy?" : "Delete this \(confirming.map { Downloads.wikiName(of: $0.book) } ?? "Wikipedia")?"
+    }
+
+    /// "Wikivoyage, the travel guide": a wiki, and what it is to a reader who has not met it.
+    static func heading(_ wiki: Wiki) -> String {
+        let what = ["wikipedia": "the encyclopedia", "wikivoyage": "the travel guide", "wiktionary": "the dictionary"][wiki.project]
+        return what.map { "\(wiki.name), \($0)" } ?? wiki.name
     }
 
     private func confirmMessage(_ asked: Confirming) -> String {

@@ -96,28 +96,28 @@ final class WebController: NSObject, ObservableObject, WKNavigationDelegate, UIS
     /// Opens the system's find bar over the article.
     func find() { webView.findInteraction?.presentFindNavigator(showingReplace: false) }
 
-    /// The article on screen at its own address on wikipedia.org, for sharing it or reading it
-    /// online: the path in the file is the title as Wikipedia spells it in its addresses, and the
-    /// file's name says the language (`wikipedia_en_...`). Nil when there is no article, or the
-    /// file's name says no language.
+    /// The article on screen at its own address on the web (en.wikipedia.org, en.wikivoyage.org),
+    /// for sharing it or reading it online: the path in the file is the title as the wiki spells it
+    /// in its addresses, and the file's name says the wiki and the language
+    /// (`wikivoyage_en_...`). Nil when there is no article, or the file's name says neither.
     var onlineAddress: URL? { article.flatMap { onlineAddress(of: $0.path) } }
 
-    /// The article at `path` at its own address on wikipedia.org; nil if the file's name says no
-    /// language.
+    /// The article at `path` at its own address on the web; nil if the file's name does not say
+    /// which wiki it is.
     func onlineAddress(of path: String) -> URL? {
-        guard let language = library.language else { return nil }
+        guard let host = library.wiki?.host else { return nil }
         var address = URLComponents()
         address.scheme = "https"
-        address.host = "\(language).wikipedia.org"
+        address.host = host
         // The path is percent-encoded here, "?" and "#" included, which a title may hold.
         address.percentEncodedPath = "/wiki/" + (path.addingPercentEncoding(withAllowedCharacters: WebController.pathCharacters) ?? path)
         return address.url
     }
 
-    /// What may stand unencoded in a path on wikipedia.org: letters, digits and a few marks, not "/".
+    /// What may stand unencoded in a path on a wiki's site: letters, digits and a few marks, not "/".
     private static let pathCharacters = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~!$&'()*+,;=:@"))
 
-    /// Opens the article on screen on wikipedia.org, in the system browser.
+    /// Opens the article on screen on its wiki's site, in the system browser.
     func openOnline() {
         if let address = onlineAddress { openExternally(address) }
     }
@@ -206,8 +206,8 @@ final class WebController: NSObject, ObservableObject, WKNavigationDelegate, UIS
         return text
     }
 
-    /// The language of the copy of Wikipedia, for the voice that reads it; English if its name says none.
-    var language: String { library.language ?? "en" }
+    /// The language of the book, for the voice that reads it; English if its name says none.
+    var language: String { library.wiki?.language ?? "en" }
 
     /// The article on screen as things to say, in reading order: its headings, paragraphs and list
     /// items, without tables, infoboxes, references, footnote marks or anything the stylesheet
@@ -327,7 +327,7 @@ final class WebController: NSObject, ObservableObject, WKNavigationDelegate, UIS
         guard finished, let url = webView.url else { return }
         let path = WikiAddress.path(of: url)
         if !path.isEmpty, title != ArticleServer.missingTitle, !server.isForwarding(path) {
-            history.add(path: path, title: title)
+            history.add(path: path, title: title, in: library.historyWiki)
             article = Library.Article(title: title, path: path)
         }
     }
@@ -344,7 +344,7 @@ final class WebController: NSObject, ObservableObject, WKNavigationDelegate, UIS
         let top = -view.adjustedContentInset.top
         let bottom = view.contentSize.height - view.bounds.height + view.adjustedContentInset.bottom
         let fraction = bottom > top ? min(max((view.contentOffset.y - top) / (bottom - top), 0), 1) : 0
-        history.setPosition(Double(fraction), of: WikiAddress.path(of: url))
+        history.setPosition(Double(fraction), of: WikiAddress.path(of: url), in: library.historyWiki)
     }
 
     /// Publishes the sections of the page now showing. They were read when the page was served;
@@ -499,7 +499,7 @@ final class ArticleServer: NSObject {
         do {
             guard let item = try item(path) else {
                 return mainFrame
-                    ? page(url, ArticleServer.missingTitle, "\"\(path)\" is not in this copy of Wikipedia.", 404)
+                    ? page(url, ArticleServer.missingTitle, "\"\(path)\" is not in this copy of \(library.wikiName).", 404)
                     : respond(url, "text/plain", Data(), 404)
             }
             let type = item.mimeType.split(separator: ";").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? "application/octet-stream"
@@ -700,7 +700,7 @@ extension WebController: WKUIDelegate {
 
     private func linkMenu(_ url: URL, path: String, article: Library.Article?, summary: String?) -> UIContextMenuConfiguration {
         let title = article?.title ?? path.replacingOccurrences(of: "_", with: " ")
-        let text = article == nil ? "This article is not in this copy of Wikipedia." : summary
+        let text = article == nil ? "This article is not in this copy of \(library.wikiName)." : summary
         return UIContextMenuConfiguration(identifier: nil, previewProvider: {
             let preview = UIHostingController(rootView: LinkPreview(title: title, summary: text))
             preview.preferredContentSize = preview.sizeThatFits(in: CGSize(width: LinkPreview.width, height: 640))
@@ -712,13 +712,14 @@ extension WebController: WKUIDelegate {
                     self?.webView.load(URLRequest(url: url))
                 },
             ]
-            if self.history.isSaved(article.path) {
+            let wiki = self.library.historyWiki
+            if self.history.isSaved(article.path, in: wiki) {
                 actions.append(UIAction(title: "Remove from Saved", image: UIImage(systemName: "bookmark.slash")) { [weak self] _ in
-                    self?.history.removeSaved(path: article.path)
+                    self?.history.removeSaved(path: article.path, in: wiki)
                 })
             } else {
                 actions.append(UIAction(title: "Save", image: UIImage(systemName: "bookmark")) { [weak self] _ in
-                    self?.history.addSaved(article)
+                    self?.history.addSaved(article, in: wiki)
                 })
             }
             if let address = self.onlineAddress(of: article.path) {
