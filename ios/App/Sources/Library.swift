@@ -25,12 +25,16 @@ final class Library {
         let data: Data
     }
 
-    /// The two files, open. They close when the last reference to this goes, so a read that is
-    /// under way when the library lets go simply finishes first.
+    /// The files, open. They close when the last reference to this goes, so a read that is under
+    /// way when the library lets go simply finishes first.
     private final class Files {
         let zim: ZimFile
         let index: TitleIndex?
         let indexProblem: String?
+        /// The words of the articles and their places, for searching inside articles and for
+        /// Nearby: optional, and used only if they were built for this file.
+        let words: TextIndex?
+        let places: PlaceIndex?
 
         init(zim url: URL) throws {
             let zim = try ZimFile(url: url)
@@ -55,6 +59,8 @@ final class Library {
             self.zim = zim
             self.index = index
             indexProblem = problem
+            words = (try? TextIndex(url: TextIndex.file(for: url))).flatMap { $0.zimUuid == zim.uuid ? $0 : nil }
+            places = (try? PlaceIndex(url: PlaceIndex.file(for: url))).flatMap { $0.zimUuid == zim.uuid ? $0 : nil }
         }
     }
 
@@ -111,6 +117,35 @@ final class Library {
         guard let target = try? zim.entry(hit.targetIndex) else { return nil }
         if hit.entryIndex == hit.targetIndex { return Article(title: target.title, path: target.path) }
         return Article(title: target.title, path: target.path, foundAs: (try? zim.entry(hit.entryIndex))?.title)
+    }
+
+    /// Whether this copy can be searched by the words of its articles: their index is beside it.
+    var hasWords: Bool { (try? open())?.words != nil }
+
+    /// Whether this copy knows where its articles are: their places are beside it.
+    var hasPlaces: Bool { (try? open())?.places != nil }
+
+    /// Up to `limit` articles whose title and opening paragraphs hold every word of `query`, best first.
+    func searchWords(_ query: String, limit: Int) -> [Article] {
+        guard let files = try? open(), let words = files.words else { return [] }
+        return words.search(query, limit: limit).compactMap { entry in
+            (try? files.zim.entry(entry)).map { Article(title: $0.title, path: $0.path) }
+        }
+    }
+
+    /// An article near where the reader is, and how far.
+    struct Nearby: Identifiable, Hashable {
+        let article: Article
+        let meters: Double
+        var id: String { article.id }
+    }
+
+    /// Up to `limit` articles nearest the place, nearest first, within 200 km.
+    func nearby(latitude: Double, longitude: Double, limit: Int) -> [Nearby] {
+        guard let files = try? open(), let places = files.places else { return [] }
+        return places.nearest(latitude: latitude, longitude: longitude, limit: limit).compactMap { place in
+            (try? files.zim.entry(place.entryIndex)).map { Nearby(article: Article(title: $0.title, path: $0.path), meters: place.meters) }
+        }
     }
 
     func randomArticle() -> Article? {

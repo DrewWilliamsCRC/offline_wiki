@@ -200,6 +200,13 @@ class DownloadScreen(
                     Look(if (arrived) "Downloaded. It is ready to read." else "On this device: $snapshot.", "Open", delete)
                 }
             }
+            // A book that is here but for its words and places: readable, with those still to add.
+            Downloads.lacksOnlyExtras(book) && !(mine && (Downloads.running || status!!.problem != null)) ->
+                Look(
+                    "On this device: $snapshot. Searching inside articles and Nearby can be added: ${Downloads.gb(Downloads.extrasToGo(book))}.",
+                    if (Downloads.running) null else "Add",
+                    if (Downloads.running) null else "Delete",
+                )
             mine && status!!.problem != null ->
                 Look(status.problem, if (status.doing == "Paused") "Carry on" else "Try again", if (older != null || have > 0) "Delete" else null)
             Downloads.running -> Look(if (have > 0) "Paused: $amount is here." else if (older != null) "On this device: $older." else "Not on this device.")
@@ -229,13 +236,13 @@ class DownloadScreen(
                 confirming = "Delete ${book.id}"
             }
             "Replace" -> if (asked == "Replace ${book.id}") {
-                letGo(Downloads.older(book).flatMap { listOf(it, "$it.idx") }.toSet())
+                letGo(Downloads.older(book).flatMap { listOf(it, "$it.idx", "$it.words", "$it.places") }.toSet())
                 Downloads.deleteOlder(book)
                 start(book)
             } else {
                 confirming = "Replace ${book.id}"
             }
-            else -> start(book) // Download, Update, Carry on, Try again
+            else -> start(book) // Download, Update, Carry on, Try again, Add
         }
         refresh()
     }

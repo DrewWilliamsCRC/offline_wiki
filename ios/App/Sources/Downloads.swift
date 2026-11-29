@@ -105,6 +105,14 @@ final class Downloads: NSObject, ObservableObject {
     /// What the reader is told the book is: "Wikivoyage".
     static func wikiName(of book: Catalog.Book) -> String { Wiki(name: book.id)?.name ?? "Wikipedia" }
 
+    /// What the reader is told a file of a book is: "the index", "Wikivoyage".
+    static func what(_ file: Catalog.Remote, of book: Catalog.Book) -> String {
+        if file.name.hasSuffix(".idx") { return "the index" }
+        if file.name.hasSuffix(".words") { return "the words of its articles" }
+        if file.name.hasSuffix(".places") { return "its places" }
+        return wikiName(of: book)
+    }
+
     /// Wikipedia files of `book` in Documents that are older snapshots than the catalog's, newest first.
     func older(_ book: Catalog.Book) -> [URL] {
         guard let date = Downloads.snapshot(of: book)?.date else { return [] }
@@ -115,8 +123,8 @@ final class Downloads: NSObject, ObservableObject {
         }.sorted(by: >).map { Downloads.documents.appendingPathComponent($0) }
     }
 
-    /// A Wikipedia file with its index.
-    private static func withIndex(_ zim: URL) -> [URL] { [zim, URL(fileURLWithPath: zim.path + ".idx")] }
+    /// A book's file with its index, words and places.
+    private static func withIndex(_ zim: URL) -> [URL] { ["", ".idx", ".words", ".places"].map { URL(fileURLWithPath: zim.path + $0) } }
 
     /// Every file `delete` would remove for `book`: all its snapshots, with their indexes.
     func files(of book: Catalog.Book) -> [URL] {
@@ -166,6 +174,19 @@ final class Downloads: NSObject, ObservableObject {
 
     /// Whether all of `book` is in Documents, each file at its full size.
     func complete(_ book: Catalog.Book) -> Bool { book.files.allSatisfy(Downloads.isHere) }
+
+    /// Whether `book` is here but for its extras (its words and places): readable, and searchable by
+    /// title, with searching inside articles and Nearby still to come. A book downloaded before the
+    /// catalog listed extras is in this state.
+    func lacksOnlyExtras(_ book: Catalog.Book) -> Bool {
+        book.files.filter { !Catalog.Book.isExtra($0.name) }.allSatisfy(Downloads.isHere)
+            && !book.files.filter { Catalog.Book.isExtra($0.name) }.allSatisfy(Downloads.isHere)
+    }
+
+    /// Bytes of `book`'s extras still to download.
+    func extrasToGo(_ book: Catalog.Book) -> Int64 {
+        book.files.filter { Catalog.Book.isExtra($0.name) && !Downloads.isHere($0) }.reduce(0) { $0 + $1.size }
+    }
 
     /// How many of `book`'s bytes are here, whole or on the way.
     func have(_ book: Catalog.Book) -> Int64 {
@@ -283,7 +304,7 @@ final class Downloads: NSObject, ObservableObject {
         for file in book.files where !checking.contains(file.name) && FileManager.default.fileExists(atPath: Downloads.arrived(file.name).path) {
             checking.insert(file.name)
             holdOn()
-            let what = file.name.hasSuffix(".idx") ? "the index" : Downloads.wikiName(of: book)
+            let what = Downloads.what(file, of: book)
             doing = "Checking \(what): 0%" // until the first progress, which comes every 512 MB
             Task {
                 let result = await Downloads.check(file) { fraction in
@@ -429,7 +450,8 @@ extension Downloads: URLSessionDownloadDelegate {
         Task { @MainActor in
             self.received[name] = totalBytesWritten
             if !self.doing.hasPrefix("Checking") {
-                self.doing = name.hasSuffix(".idx") ? "Downloading the index" : "Downloading \(self.book.map(Downloads.wikiName(of:)) ?? "Wikipedia")"
+                let file = self.book?.files.first { $0.name == name }
+                self.doing = "Downloading \(self.book.flatMap { book in file.map { Downloads.what($0, of: book) } } ?? "Wikipedia")"
             }
             if totalBytesWritten >> 28 != (totalBytesWritten - bytesWritten) >> 28 { self.save() } // every 256 MB
             self.update()

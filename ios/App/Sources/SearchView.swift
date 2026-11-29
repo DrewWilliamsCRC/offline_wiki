@@ -24,6 +24,10 @@ struct SearchView: View {
     @EnvironmentObject private var requests: Requests
     /// Said in place of "No titles match." when the search was a wikipedia.org address.
     @State private var note: String?
+    /// Articles whose opening paragraphs hold the words of `insideFor`, found when asked.
+    @State private var inside: [Library.Article] = []
+    @State private var insideFor: String?
+    @State private var showingNearby = false
 
     private var trimmed: String { query.trimmingCharacters(in: .whitespaces) }
     /// Whose history this screen lists.
@@ -57,10 +61,27 @@ struct SearchView: View {
                             }
                         }
                     }
-                } else if results.isEmpty && searched == trimmed {
-                    Text(note ?? "No titles match.").foregroundStyle(.secondary)
                 } else {
-                    rows(results, withPlace: false)
+                    if results.isEmpty && searched == trimmed {
+                        Text(note ?? "No titles match.").foregroundStyle(.secondary)
+                    } else {
+                        rows(results, withPlace: false)
+                    }
+                    // The words of the articles themselves, when asked: slower than titles, and
+                    // wanted less often. Not for an address, which names one article.
+                    if note == nil && library.hasWords {
+                        Section("Inside articles") {
+                            if insideFor == trimmed {
+                                if inside.isEmpty {
+                                    Text("No article's opening paragraphs hold all those words.").foregroundStyle(.secondary)
+                                } else {
+                                    rows(inside, withPlace: false)
+                                }
+                            } else {
+                                Button("Search inside articles for “\(trimmed)”") { Task { await searchInside(trimmed) } }
+                            }
+                        }
+                    }
                 }
             }
             .listStyle(.plain)
@@ -80,8 +101,21 @@ struct SearchView: View {
             .textInputAutocapitalization(.never)
             .task(id: trimmed) { await search(trimmed) }
             .toolbar {
+                if library.hasPlaces {
+                    ToolbarItem(placement: .navigationBarLeading) {
+                        Button { showingNearby = true } label: { Label("Nearby", systemImage: "location") }
+                    }
+                }
                 ToolbarItem(placement: .primaryAction) {
                     Button { downloads.showing = true } label: { Label("Downloads", systemImage: "arrow.down.circle") }
+                }
+            }
+            .sheet(isPresented: $showingNearby) {
+                NavigationStack {
+                    NearbyView(library: library) { article in
+                        showingNearby = false
+                        stack = [Reading(article: article)]
+                    }
                 }
             }
         }
@@ -192,6 +226,15 @@ struct SearchView: View {
                 }
             }
         }
+    }
+
+    /// Searches the words of the articles, off the main thread; dropped if the query has changed since.
+    private func searchInside(_ text: String) async {
+        let library = library
+        let found = await Task.detached(priority: .userInitiated) { library.searchWords(text, limit: 40) }.value
+        guard trimmed == text else { return }
+        inside = found
+        insideFor = text
     }
 
     /// Runs off the main thread. SwiftUI cancels this task when the query changes, and a result

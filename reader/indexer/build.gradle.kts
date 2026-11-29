@@ -24,5 +24,5 @@ dependencies {
 
 application {
     mainClass.set("wikireader.indexer.MainKt")
-    applicationDefaultJvmArgs = listOf("-Xmx5g")
+    applicationDefaultJvmArgs = listOf("-Xmx6g")
 }

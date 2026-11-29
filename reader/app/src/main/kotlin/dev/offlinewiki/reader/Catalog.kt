@@ -17,7 +17,11 @@ import java.net.URL
  * one reads both, as one list.
  */
 class Catalog(val books: List<Book>) {
-    /** A book and its index; [files] in the order to download them, the small index first. */
+    /**
+     * A book and its index; [files] in the order to download them: the small index first, then the
+     * book's words and places (its "extras", for searching inside articles and for Nearby) when the
+     * catalog has them, and the book itself last, so that it is used only once all is here.
+     */
     class Book(val id: String, val title: String, val about: String, val files: List<Remote>) {
         val size: Long get() = files.sumOf { it.size }
     }
@@ -54,19 +58,24 @@ class Catalog(val books: List<Book>) {
             val books = (0 until listed.length()).map(listed::getJSONObject) +
                 (0 until (more?.length() ?: 0)).map { more!!.getJSONObject(it) }
             Catalog(books.map { book ->
-                val files = book.getJSONArray("files")
-                Book(
-                    book.getString("id"),
-                    book.getString("title"),
-                    book.optString("about"),
-                    (0 until files.length()).map { j ->
+                fun remotes(key: String): List<Remote> {
+                    val files = book.optJSONArray(key) ?: return emptyList()
+                    return (0 until files.length()).map { j ->
                         val file = files.getJSONObject(j)
                         Remote(file.getString("name"), file.getString("url"), file.getLong("size"), file.getString("sha256")).also {
                             if (!NAME.matches(it.name) || !it.url.startsWith("https://") || it.size <= 0 || !SHA256.matches(it.sha256)) {
                                 throw IOException("the list of downloads names a file this app cannot take: ${it.name}")
                             }
                         }
-                    },
+                    }
+                }
+                if (!book.has("files")) throw IOException("the list of downloads has no files for ${book.optString("title")}")
+                val (zims, others) = remotes("files").partition { it.name.endsWith(".zim") }
+                Book(
+                    book.getString("id"),
+                    book.getString("title"),
+                    book.optString("about"),
+                    others + remotes("extras") + zims,
                 ).also {
                     if (it.files.none { file -> file.name.endsWith(".zim") }) {
                         throw IOException("the list of downloads has no .zim file for ${it.title}")
@@ -77,7 +86,7 @@ class Catalog(val books: List<Book>) {
             throw IOException("the list of downloads could not be read (${e.message})")
         }
 
-        private val NAME = Regex("[A-Za-z0-9][A-Za-z0-9_.-]*\\.zim(\\.idx)?")
+        private val NAME = Regex("[A-Za-z0-9][A-Za-z0-9_.-]*\\.zim(\\.idx|\\.words|\\.places)?")
         private val SHA256 = Regex("[0-9a-f]{64}")
     }
 }
