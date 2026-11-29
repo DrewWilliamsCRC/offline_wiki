@@ -541,8 +541,8 @@ Console (up to 100), who install it from the Play Store and get each build autom
   old copy before fetching or sending the new one; preserve that ordering.
 - `update` and `push` must act on a snapshot chosen by **name** (the date suffix), never by
   modification time. `cmd_update` sets `USE_ZIM` for this.
-- **Use `./gradlew`, not the system `gradle`.** The wrapper pins Gradle 9.9.1 (with its checksum)
-  for Android Gradle Plugin 9.5.1 and Kotlin 2.4.21; Homebrew's Gradle moves on without notice.
+- **Use `./gradlew`, not the system `gradle`.** The wrapper pins Gradle 9.9.2 (with its checksum)
+  for Android Gradle Plugin 9.5.2 and Kotlin 2.4.21; Homebrew's Gradle moves on without notice.
   The plugin and Gradle only work in matching major versions, so upgrade them together: Dependabot
   groups them for that reason.
 - The Android Gradle Plugin compiles Kotlin itself since version 9, so `app` applies no Kotlin
