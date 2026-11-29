@@ -18,7 +18,9 @@ final class WikiReaderUITests: XCTestCase {
         // The app opens where it was left, which for most of these tests is inside an article.
         // This overrides what it remembers for one launch, so that each test starts at the search
         // screen whatever the one before it did.
-        app.launchArguments = ["-reading", "NO"]
+        // And the theme and typeface the article menu chooses are the standard ones for one launch,
+        // whatever an earlier test chose.
+        app.launchArguments = ["-reading", "NO", "-theme", "system", "-typeface", "standard"]
         app.launch()
     }
 
@@ -526,6 +528,65 @@ final class WikiReaderUITests: XCTestCase {
         result.tap()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 20), "the app did not open")
         XCTAssertTrue(app.navigationBars["Photosynthesis"].waitForExistence(timeout: 20), "the article did not open")
+    }
+
+    /// The article menu's theme and typeface change the page on screen at once, whatever the
+    /// system's appearance, and stay for the next launch.
+    func testThemeAndTypeface() throws {
+        // Started without the arguments that hold the theme and typeface for one launch, which
+        // would keep the menu's choices from taking effect.
+        app.terminate()
+        app.launchArguments = ["-reading", "NO"]
+        app.launch()
+        _ = openArticle(typing: "nvidia", choosing: "Nvidia")
+        defer { choose("Theme", "Match System"); choose("Typeface", "Sans Serif") } // left as found
+
+        choose("Theme", "Dark")
+        XCTAssertLessThan(brightness(of: XCUIScreen.main.screenshot().image), 0.3, "the Dark theme is not dark")
+        shot("28-dark-theme")
+
+        choose("Theme", "Sepia")
+        choose("Typeface", "Serif")
+        shot("29-sepia-serif")
+        let sepia = averageColor(of: XCUIScreen.main.screenshot().image)
+        XCTAssertGreaterThan(sepia.red - sepia.blue, 0.06, "the Sepia theme is not sepia")
+        XCTAssertGreaterThan(brightness(of: XCUIScreen.main.screenshot().image), 0.6, "the Sepia theme is not light")
+
+        // Kept: the next launch opens the article in the same theme.
+        app.terminate()
+        app.launchArguments = []
+        app.launch()
+        XCTAssertTrue(app.navigationBars["Nvidia"].waitForExistence(timeout: 20), "the app did not reopen the article")
+        sleep(2)
+        let again = averageColor(of: XCUIScreen.main.screenshot().image)
+        XCTAssertGreaterThan(again.red - again.blue, 0.06, "the theme was not kept")
+    }
+
+    /// Picks `option` from the article menu's `picker` (Theme or Typeface).
+    private func choose(_ picker: String, _ option: String) {
+        app.buttons["More"].tap()
+        let submenu = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", picker)).firstMatch
+        XCTAssertTrue(submenu.waitForExistence(timeout: 10), "the menu has no \(picker)")
+        submenu.tap()
+        let item = app.buttons[option].firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 10), "\(picker) has no \(option)")
+        item.tap()
+        sleep(1)
+    }
+
+    /// Average colour of an image, each part 0 to 1, from a small scaled-down copy.
+    private func averageColor(of image: UIImage) -> (red: Double, green: Double, blue: Double) {
+        let side = 32
+        var pixels = [UInt8](repeating: 0, count: side * side * 4)
+        let context = CGContext(data: &pixels, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+                                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        context.draw(image.cgImage!, in: CGRect(x: 0, y: 0, width: side, height: side))
+        var total = (0, 0, 0)
+        for i in stride(from: 0, to: pixels.count, by: 4) {
+            total.0 += Int(pixels[i]); total.1 += Int(pixels[i + 1]); total.2 += Int(pixels[i + 2])
+        }
+        let count = Double(side * side * 255)
+        return (Double(total.0) / count, Double(total.1) / count, Double(total.2) / count)
     }
 
     /// Searches for `query`, opens the result titled `title`, and returns the article's heading.

@@ -122,6 +122,25 @@ final class WebController: NSObject, ObservableObject, WKNavigationDelegate, UIS
         if let address = onlineAddress { openExternally(address) }
     }
 
+    /// Shows the page on screen, and the pages served from now on, in the reader's theme and
+    /// typeface. The page's own look element is rewritten, so nothing is loaded again.
+    func setLook(_ theme: Theme, _ typeface: Typeface) {
+        server.look = (theme, typeface)
+        webView.underPageBackgroundColor = theme.pageEdge ?? .systemBackground
+        applyLook()
+    }
+
+    /// Brings the page on screen into the current look: one restored from the back/forward cache
+    /// keeps the look it was served with.
+    private func applyLook() {
+        let look = server.look
+        // The stylesheet is passed as an argument, so nothing in it can be read as script.
+        webView.callAsyncJavaScript(
+            "const s = document.getElementById(id); if (s) s.textContent = css;",
+            arguments: ["id": ArticleServer.lookID, "css": Look.css(look.theme, look.typeface)], in: nil, in: .page
+        ) { _ in }
+    }
+
     func setTextSize(_ percent: Int) {
         server.textSize = percent
         webView.evaluateJavaScript("document.documentElement.style.webkitTextSizeAdjust='\(percent)%'")
@@ -227,6 +246,7 @@ final class WebController: NSObject, ObservableObject, WKNavigationDelegate, UIS
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        applyLook()
         canGoBack = webView.canGoBack
         canGoForward = webView.canGoForward
         finished = true
@@ -335,6 +355,7 @@ final class ArticleServer: NSObject {
     private var outlines: [String: [ArticleSections.Section]] = [:]   // by path, for the pages served lately
     private var outlineOrder: [String] = []
     private var _textSize = 100
+    private var _look = (theme: Theme.system, typeface: Typeface.standard)
 
     init(library: Library) { self.library = library }
 
@@ -342,6 +363,15 @@ final class ArticleServer: NSObject {
         get { lock.withLock { _textSize } }
         set { lock.withLock { _textSize = newValue } }
     }
+
+    /// The reader's theme and typeface, for the pages served from now on.
+    var look: (theme: Theme, typeface: Typeface) {
+        get { lock.withLock { _look } }
+        set { lock.withLock { _look = newValue } }
+    }
+
+    /// The id of the style element that holds `Look.css`, which `WebController.setLook` rewrites.
+    static let lookID = "wr-look"
 
     /// Whether a path is one of Wikipedia's tiny pages that only forward to a section of another
     /// article. There are over a million; they pass through the reader but are not "read".
@@ -494,7 +524,7 @@ final class ArticleServer: NSObject {
     //    title bar to its title;
     //  - a jump to a section puts its heading at the top of the screen. Wikipedia's skin leaves 75px
     //    above it for a sticky header that is not here;
-    //  - a dark appearance that follows the system setting.
+    //  - and, in a style element of its own, the reader's theme and typeface (Look.css).
     private func style() -> String {
         """
         <style>
@@ -519,11 +549,9 @@ final class ArticleServer: NSObject {
         }
         .mw-body-header,.catlinks,.zim-footer{width:40em;max-width:100%;box-sizing:border-box;margin-left:auto!important;margin-right:auto!important}
         pre{white-space:pre-wrap!important}
-        @media (prefers-color-scheme: dark){
-        html,body{background:#000!important}
-        body,body *{color:#e6e6e6!important;background-color:transparent!important;background-image:none!important;border-color:#555!important}
-        a,a:visited{color:#7ab8ff!important}
-        }
+        </style>
+        <style id="\(ArticleServer.lookID)">
+        \(Look.css(look.theme, look.typeface))
         </style>
         """
     }

@@ -493,6 +493,17 @@ Things to know:
 - **The UI tests start the app with `-reading NO`**, which overrides for one launch what the app
   remembers about being inside an article. Without it every test would start where the one before
   it stopped. `testReopensWhereTheReaderLeftOff` relaunches without it.
+- **Theme and typeface** (`Look.swift`) are chosen in the article menu and kept in `@AppStorage`
+  (`theme`, `typeface`). `ArticleServer.style()` ends with a style element of its own
+  (`ArticleServer.lookID`) holding `Look.css`, which `WebController.setLook` rewrites on the page on
+  screen (and `didFinish` again, for a page restored from the back/forward cache), so nothing is
+  reloaded. Dark and Sepia force every element's colours, as the dark appearance always did; the
+  skin in Kiwix's files does carry Wikipedia's own night mode (`html.skin-theme-clientpref-night`,
+  and `-os` with `prefers-color-scheme`), which would keep meaningful colours but leaves light text
+  on some inline-coloured cells, so it is not used. `RootView` gives the whole app the theme's
+  `preferredColorScheme`. The UI tests launch with `-theme system -typeface standard`, so that one
+  test's choice cannot leak into the next; `testThemeAndTypeface` relaunches without them to
+  change the theme, and checks the Dark theme without the system's dark appearance.
 - **Dark appearance in the simulator needs care.** `XCUIDevice.shared.appearance` fails quietly here
   (the test host runs `xcrun simctl` against the command-line tools), and
   `xcrun simctl ui <device> appearance dark` on a headless simulator only takes effect after

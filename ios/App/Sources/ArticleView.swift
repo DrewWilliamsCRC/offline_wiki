@@ -11,6 +11,8 @@ struct ArticleView: View {
     @ObservedObject private var history: History
     /// The reader's choice, as a percent of the system's text size (Settings, Display, Text Size).
     @AppStorage("textSize") private var textSize = 100
+    @AppStorage("theme") private var theme = Theme.system
+    @AppStorage("typeface") private var typeface = Typeface.standard
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var showingSections = false
 
@@ -45,6 +47,19 @@ struct ArticleView: View {
                             ShareLink(item: address, subject: Text(article.title)) { Label("Share", systemImage: "square.and.arrow.up") }
                             Button { web.openOnline() } label: { Label("Open on Wikipedia", systemImage: "safari") }
                         }
+                        Divider()
+                        Picker(selection: $theme) {
+                            ForEach(Theme.allCases) { Text($0.name).tag($0) }
+                        } label: {
+                            Label("Theme", systemImage: "circle.lefthalf.filled")
+                        }
+                        .pickerStyle(.menu)
+                        Picker(selection: $typeface) {
+                            ForEach(Typeface.allCases) { Text($0.name).tag($0) }
+                        } label: {
+                            Label("Typeface", systemImage: "textformat")
+                        }
+                        .pickerStyle(.menu)
                     } label: {
                         Label("More", systemImage: "ellipsis.circle")
                     }
@@ -76,7 +91,12 @@ struct ArticleView: View {
                     web.jump(to: section)
                 }
             }
-            .onAppear { web.open(article.path, textSize: shownSize, position: position) }
+            .onAppear {
+                web.setLook(theme, typeface)
+                web.open(article.path, textSize: shownSize, position: position)
+            }
+            .onChange(of: theme) { web.setLook($0, typeface) }
+            .onChange(of: typeface) { web.setLook(theme, $0) }
             .onChange(of: textSize) { _ in web.setTextSize(shownSize) }
             .onChange(of: dynamicTypeSize) { _ in web.setTextSize(shownSize) }
     }

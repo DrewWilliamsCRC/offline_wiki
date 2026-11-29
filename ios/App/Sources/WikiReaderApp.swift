@@ -32,6 +32,8 @@ struct RootView: View {
     @EnvironmentObject private var downloads: Downloads
     @EnvironmentObject private var requests: Requests
     @Environment(\.scenePhase) private var scenePhase
+    /// The reader's theme, chosen in the article menu: the app around the article follows it.
+    @AppStorage("theme") private var theme = Theme.system
 
     var body: some View {
         Group {
@@ -80,6 +82,7 @@ struct RootView: View {
         .sheet(isPresented: $downloads.showing) {
             NavigationStack { DownloadsView() }
         }
+        .preferredColorScheme(theme.colorScheme)
     }
 }
 

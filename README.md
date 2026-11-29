@@ -239,7 +239,8 @@ repository.
 Swift port of the Android app's; on the full Wikipedia file the two return byte-identical articles
 and the same search results in the same order. The app has a search screen (results as you type,
 recently read, a random article, and the month the copy of Wikipedia dates from) and an article
-view with back/forward, a menu of the article's sections, text size and a dark appearance. Its
+view with back/forward, a menu of the article's sections, text size, a theme (light, sepia, dark,
+or following the device) and a serif or sans serif typeface. Its
 text starts at the size set for the whole device (Settings, Display & Brightness, Text Size), and
 A− / A+ adjust it from there. On a wide screen, an iPad's or a phone's turned sideways, the text
 keeps to a column of comfortable width, while tables can use the whole screen. A menu at the top
