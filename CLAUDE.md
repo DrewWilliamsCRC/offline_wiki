@@ -355,7 +355,10 @@ copies the one the owner's Lighthouse Mobile app uses, on the same team.
 - **The icon** is a row of encyclopedia volumes, drawn by `ios/scripts/draw-icon.swift` into
   `ios/App/Assets.xcassets/AppIcon.appiconset/icon-1024.png`. It replaced a serif W before the first
   review, as that looked too much like the Wikipedia app's own icon (App Review guidelines 4.1 and
-  5.2.1). Keep it clear of Wikipedia's W and globe, and of Apple Books' open book.
+  5.2.1). Keep it clear of Wikipedia's W and globe, and of Apple Books' open book. The same script
+  draws the Android launcher icon (`--android`, a vector drawable), Google Play's 512 px icon and
+  its feature graphic (`--feature`); the comment at its top gives each command. Play Console's
+  copies are uploaded by hand.
 - **The privacy manifest** is `ios/App/PrivacyInfo.xcprivacy`. App Store Connect wants a reason for
   each "required reason" API: it declares `UserDefaults` (`CA92.1`), file timestamps (`C617.1`
   for the Documents folder, `3B52.1` for a folder the reader picked), which `LibraryStore.stamp`
@@ -584,8 +587,9 @@ Console (up to 100), who install it from the Play Store and get each build autom
   Create new release, the `.aab` from `reader/app/build/outputs/bundle/play/`). The API takes
   every build after that.
 - **What the listing needs is in `reader/play/`**: `listing.md` (the texts and the answers to the
-  App content declarations), the 512 px icon and 1024x500 feature graphic (drawn from the launcher
-  icon's W), and screenshots from the Android 16 emulator. The privacy policy is `PRIVACY.md`.
+  App content declarations), the 512 px icon and 1024x500 feature graphic (drawn by
+  `ios/scripts/draw-icon.swift`, as both apps' icons are), and screenshots from the Android 16
+  emulator. The privacy policy is `PRIVACY.md`.
 - **No "all files access"** (see "The app finds its data by convention"): Play grants it only to
   file managers and the like.
 
