@@ -145,6 +145,8 @@ cp "$kiwix/$old" "$zims/$old"
 cp "$kiwix/$old.sha256" "$zims/$old.sha256"
 touch -t 202601010000 "$zims/$old"           # older than its index, as a downloaded file is
 head -c 5000 /dev/urandom > "$zims/$old.idx" # push never looks inside an index
+head -c 3000 /dev/urandom > "$zims/$old.words" # nor inside the words and places built with it
+head -c 1000 /dev/urandom > "$zims/$old.places"
 echo "first build" > "$work/data/app/$app1"
 : > "$device/.log"
 down="$device/Download"   # where the app goes, to be tapped
@@ -154,13 +156,14 @@ scenario "push to an e-reader that has nothing"
 run 0 push
 check "the app is in Download, the index and Wikipedia in the app's folder" \
   eval 'same "$work/data/app/$app1" "$down/$app1" && same "$zims/$old.idx" "$shelf/$old.idx" && same "$zims/$old" "$shelf/$old"'
+check "and the words and places beside them" eval 'same "$zims/$old.words" "$shelf/$old.words" && same "$zims/$old.places" "$shelf/$old.places"'
 check "nothing was put anywhere else" eval '[ -z "$(ls "$device/Books")" ] && [ "$(ls "$down")" = "$app1" ]'
 
 scenario "push again"
 sent="$(log_lines)"
 run 0 push
 check "nothing is sent or deleted a second time" eval '[ "$(log_lines)" = "$sent" ]'
-check "it says each file is already there" eval '[ "$(grep -c "is on the e-reader" "$work/out")" = 3 ]'
+check "it says each file is already there" eval '[ "$(grep -c "is on the e-reader" "$work/out")" = 5 ]'
 
 scenario "an index rebuilt to the same size"
 head -c 5000 /dev/urandom > "$zims/$old.idx"
@@ -293,10 +296,14 @@ touch "$zims/$old" "$zims/$old.idx"
 run 0 update
 check "the e-reader has the new snapshot and its index" \
   eval 'same "$zims/$new" "$shelf/$new" && same "$zims/$new.idx" "$shelf/$new.idx"'
+check "and the words and places built with the index" \
+  eval 'same "$zims/$new.words" "$shelf/$new.words" && same "$zims/$new.places" "$shelf/$new.places"'
 check "the old snapshot and its index are gone from the e-reader" eval 'gone "$shelf/$old" && gone "$shelf/$old.idx"'
+check "and its words and places" eval 'gone "$shelf/$old.words" && gone "$shelf/$old.places"'
 check "the old one was removed before the new one was sent" before_in_log "delete $old" "send $new"
 check "the app is still there" same "$work/data/app/$app2" "$down/$app2"
 check "the old snapshot is gone from the Mac" eval 'gone "$zims/$old" && gone "$zims/$old.idx" && gone "$zims/$old.sha256"'
+check "with its words and places" eval 'gone "$zims/$old.words" && gone "$zims/$old.places"'
 check "the top-articles build is not touched" eval '[ -f "$zims/wikipedia_en_top_nopic_2000-01.zim" ]'
 
 scenario "update once more"
@@ -342,9 +349,16 @@ for key, names in lists.items():
         assert z["name"] == name and z["size"] == os.path.getsize(os.path.join(kiwix, project, name)), z
         assert z["url"] == url + "/" + project + "/" + name, z
         assert z["sha256"] == open(os.path.join(kiwix, project, name + ".sha256")).read().split()[0], z
+        # Its words and places, for searching inside articles and for Nearby, which the apps from
+        # before them do not read.
+        assert [f["name"] for f in book["extras"]] == [name + ".words", name + ".places"], book
+        for f in book["extras"]:
+            held = open(os.path.join(release, f["name"]), "rb").read()
+            assert f["size"] == len(held) and f["sha256"] == hashlib.sha256(held).hexdigest(), f
+            assert f["url"] == "https://github.com/someone/offline_wiki/releases/download/downloads/" + f["name"], f
 EOF
 }
-check "the catalog lists each size: its index, then the book, with sizes, checksums and addresses" catalog_matches
+check "the catalog lists each size: its index, then the book, then its words and places, with sizes, checksums and addresses" catalog_matches
 check "Wikivoyage and Wiktionary are fetched from their own folders, indexed and let go again" \
   eval 'says "downloading $voyage" && says "downloading $dictionary" && [ -s "$zims/$voyage.idx" ] && gone "$zims/$voyage" && gone "$zims/$dictionary"'
 check "the catalog goes up after the indexes" eval '[ "$(tail -1 "$github/log")" = "upload catalog.json" ]'

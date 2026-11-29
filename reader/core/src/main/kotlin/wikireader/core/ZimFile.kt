@@ -269,6 +269,20 @@ class ZimFile(private val channel: FileChannel, private val name: String) : Clos
 
     private class Cluster(val bytes: ByteArray, val extended: Boolean)
 
+    /**
+     * Every item of a compressed cluster, unpacked once and not kept: for reading a whole file in
+     * order, as the indexer does. [action] is given each item's number in the cluster and its bytes
+     * as a range of one shared array, valid only during the call.
+     */
+    fun eachItem(cluster: Int, action: (blob: Int, bytes: ByteArray, from: Int, to: Int) -> Unit) {
+        val data = decompress(cluster)
+        val width = if (data.extended) 8 else 4
+        val b = ByteBuffer.wrap(data.bytes).order(ByteOrder.LITTLE_ENDIAN)
+        fun offset(i: Int): Int = if (width == 8) b.getLong(i * 8).toInt() else b.getInt(i * 4)
+        val count = offset(0) / width - 1
+        for (i in 0 until count) action(i, data.bytes, offset(i), offset(i + 1))
+    }
+
     // Recently used decompressed clusters. A page and the next few link taps often share one.
     private val clusters = object : LinkedHashMap<Int, Cluster>(8, 0.75f, true) {
         var total = 0L

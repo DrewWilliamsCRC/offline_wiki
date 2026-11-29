@@ -5,7 +5,8 @@
 #    e-reader and GitHub (ci/device.sh, which also stands in for Kiwix's download server);
 #  - the Android app and the indexer build;
 #  - the Kotlin code in reader/ and its Swift port in ios/ read a small Wikipedia identically
-#    (ci/compare.sh): search results, article bytes, sections and normalized titles;
+#    (ci/compare.sh): search results, article bytes, sections, normalized titles, and the
+#    articles found by their words and by where they are;
 #  - the iOS app and its UI tests compile.
 #
 # Not covered, so still to be checked by hand before a change to them is merged: how the apps look
@@ -72,19 +73,22 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v6
-      # Only the .zim is kept between runs. Its index is built fresh by this commit's indexer every
-      # time, since the index is one of the things being checked.
-      - name: Keep the test Wikipedia between runs
+      # Only the .zim files are kept between runs. Their indexes are built fresh by this commit's
+      # indexer every time, since the indexes are among the things being checked.
+      - name: Keep the test books between runs
         id: zim
         uses: actions/cache@v6
         with:
           path: data/zim/*.zim
-          key: zim-ray-charles-1
-      # A 28 MB Wikipedia about Ray Charles. Fetching it with wiki.sh exercises the download and
-      # its checksum as well.
-      - name: Download a small Wikipedia
+          key: zim-ray-charles-wikivoyage-europe-1
+      # A 28 MB Wikipedia about Ray Charles, and Wikivoyage's 84 MB guide to Europe, which has the
+      # places a Wikipedia about a musician lacks. Fetching them with wiki.sh exercises the
+      # download and its checksum as well.
+      - name: Download a small Wikipedia and Wikivoyage
         if: steps.zim.outputs.cache-hit != 'true'
-        run: WIKI_BOOK=wikipedia_en_ray-charles ./wiki.sh fetch nopic
+        run: |
+          WIKI_BOOK=wikipedia_en_ray-charles ./wiki.sh fetch nopic
+          WIKI_BOOK=wikivoyage_en_europe ./wiki.sh fetch nopic
       - name: Build the indexer (Kotlin)
         working-directory: reader
         run: ./gradlew --no-daemon -q :indexer:installDist
@@ -93,6 +97,8 @@ jobs:
         run: swift build -c release
       - name: Compare the two on the small Wikipedia
         run: ci/compare.sh data/zim/wikipedia_en_ray-charles_nopic_*.zim
+      - name: Compare the two on Wikivoyage, for its places
+        run: ci/compare.sh data/zim/wikivoyage_en_europe_nopic_*.zim
 
   device:
     name: wiki.sh and a stand-in e-reader

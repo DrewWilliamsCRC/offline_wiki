@@ -293,6 +293,20 @@ class TitleIndex(private val channel: FileChannel, private val name: String) : C
         return other ?: hit(random.nextInt(recordCount))
     }
 
+    /**
+     * Each article's rank (0-255), by ZIM entry index, for the articles this index lists under
+     * their own title; -1 for any other entry. For building the article text index, whose order
+     * follows these ranks.
+     */
+    fun articleRanks(entryCount: Int): IntArray {
+        val ranks = IntArray(entryCount) { -1 }
+        for (record in 0 until recordCount) {
+            val h = hit(record)
+            if (h.entryIndex == h.targetIndex && h.entryIndex in 0 until entryCount) ranks[h.entryIndex] = titleRanks.rank(record)
+        }
+        return ranks
+    }
+
     override fun close() = channel.close()
 
     /**
