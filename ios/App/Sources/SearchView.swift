@@ -35,6 +35,8 @@ struct SearchView: View {
     @ObservedObject private var shared = Requests.shared
     /// Said in place of "No titles match." when the search was a wikipedia.org address.
     @State private var note: String?
+    /// Why an article asked for from outside did not open: its wiki is not on the device.
+    @State private var elsewhere: String?
     /// Articles whose opening paragraphs hold the words of `insideFor`, found when asked.
     @State private var inside: [Library.Article] = []
     @State private var insideFor: String?
@@ -163,6 +165,10 @@ struct SearchView: View {
         }
         .onChange(of: requests.pending) { _ in takeRequest() }
         .onChange(of: shared.pending) { _ in takeRequest() }
+        .alert(elsewhere ?? "", isPresented: Binding(get: { elsewhere != nil }, set: { if !$0 { elsewhere = nil } })) {
+            Button("Downloads") { downloads.showing = true }
+            Button("OK", role: .cancel) {}
+        }
     }
 
     private func takeRequest() {
@@ -178,7 +184,14 @@ struct SearchView: View {
     /// Shows what was asked for from outside the app, in place of whatever was on screen.
     private func act(on link: Link) {
         switch link {
-        case .article(let path):
+        case .article(let path, let wanted):
+            // RootView opens a book of the wiki asked for first, so one of another wiki here is
+            // one with no book on the device: not the same path in this one.
+            if let wanted, wanted != wiki {
+                showSearch()
+                elsewhere = "That article is in \(wanted.name), which is not on this device."
+                return
+            }
             // An article this copy lacks still opens, to the page that says so. One that has been
             // read or saved opens where the reader left it.
             let article = library.article(at: path) ?? Library.Article(title: path, path: path)
@@ -270,7 +283,7 @@ struct SearchView: View {
             // On an iPad, an article can have a window of its own.
             .contextMenu {
                 if supportsMultipleWindows {
-                    Button { openWindow(value: article.path) } label: { Label("Open in New Window", systemImage: "rectangle.badge.plus") }
+                    Button { openWindow(value: wiki.qualified(article.path)) } label: { Label("Open in New Window", systemImage: "rectangle.badge.plus") }
                 }
             }
         }

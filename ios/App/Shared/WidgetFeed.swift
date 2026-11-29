@@ -46,12 +46,14 @@ struct WidgetFeed: Codable, Equatable {
         try? data.write(to: file, options: .atomic)
     }
 
-    /// The app's own address for an article (see Links.swift): wikireader://article/<path>.
-    static func link(to path: String) -> URL? {
+    /// The app's own address for an article (see Links.swift): wikireader://article/<path>, and
+    /// ?wiki=<id> for one whose wiki is known, which opens it in a book of that wiki.
+    static func link(to path: String, wiki: String? = nil) -> URL? {
         var parts = URLComponents()
         parts.scheme = "wikireader"
         parts.host = "article"
         parts.path = "/" + path // URLComponents encodes what a path cannot hold, "?" and "#" among it
+        if let wiki { parts.queryItems = [URLQueryItem(name: "wiki", value: wiki)] }
         return parts.url
     }
 

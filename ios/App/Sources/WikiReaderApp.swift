@@ -20,10 +20,11 @@ struct WikiReaderApp: App {
                 .environmentObject(history)
                 .environmentObject(downloads)
         }
-        // An article in a window of its own, on an iPad (Open in New Window), by its path. A link
-        // or a Spotlight result never makes one: they go to the search (see RootView).
-        WindowGroup("Article", for: String.self) { $path in
-            ArticleWindow(path: path)
+        // An article in a window of its own, on an iPad (Open in New Window), by its wiki and path
+        // (`Wiki.qualified`). A link or a Spotlight result never makes one: they go to the search
+        // (see RootView).
+        WindowGroup("Article", for: String.self) { $article in
+            ArticleWindow(article: article)
                 .environmentObject(store)
                 .environmentObject(history)
                 .environmentObject(downloads)
@@ -69,24 +70,32 @@ struct RootView: View {
                 store.reopenIfChanged()
             }
         }
-        // An article or a search asked for from outside (see Link). The search screen acts on it,
-        // over the downloads screen if that is up.
+        // An article or a search asked for from outside (see Link).
         .onOpenURL { url in
-            guard let link = Link(url) else { return }
-            downloads.showing = false
-            requests.pending = link
+            if let link = Link(url) { take(link) }
         }
-        // An article chosen in the device's search (see Spotlight), by its path.
+        // An article chosen in the device's search (see Spotlight), by its wiki and path.
         .onContinueUserActivity(CSSearchableItemActionType) { activity in
-            guard let path = Spotlight.path(of: activity) else { return }
-            downloads.showing = false
-            requests.pending = .article(path)
+            if let link = Spotlight.link(of: activity) { take(link) }
         }
         // Here rather than on the screens beneath, which can change while it is up.
         .sheet(isPresented: $downloads.showing) {
             NavigationStack { DownloadsView() }
         }
         .preferredColorScheme(theme.colorScheme)
+    }
+
+    /// Hands what was asked for from outside to the search screen, which acts on it over the
+    /// downloads screen if that is up. An article of another wiki than the open book's opens a book
+    /// of that wiki first, whose new search screen takes the link as it appears; with none on the
+    /// device, the search says so.
+    private func take(_ link: Link) {
+        downloads.showing = false
+        if case .article(_, let wiki?) = link, case .ready(let library) = store.state, library.historyWiki != wiki,
+           let book = store.books.first(where: { (Wiki(name: $0) ?? .wikipedia) == wiki }) {
+            store.open(book: book)
+        }
+        requests.pending = link
     }
 }
 
@@ -160,22 +169,34 @@ struct HoldsFiles: ViewModifier {
 
 /// An article in a window of its own: Open in New Window, on an iPad.
 struct ArticleWindow: View {
-    let path: String?
+    /// Its wiki and path (`Wiki.qualified`); a path alone in a window from before there were
+    /// other wikis, which shows it in the book that is open.
+    let article: String?
     @EnvironmentObject private var store: LibraryStore
     @EnvironmentObject private var history: History
     @Environment(\.openURL) private var openURL
 
     var body: some View {
         Group {
-            if case .ready(let library) = store.state, let path {
-                let article = library.article(at: path) ?? Library.Article(title: path, path: path)
+            if case .ready(let library) = store.state, let article {
+                let wanted = Wiki.split(qualified: article)
                 NavigationStack {
-                    ArticleView(library: library, article: article, position: history.position(of: article.path, in: library.historyWiki), history: history)
-                        .toolbar {
-                            ToolbarItem(placement: .cancellationAction) { CloseWindowButton() }
+                    Group {
+                        if let wiki = wanted.wiki, wiki != library.historyWiki {
+                            // Another book was chosen since (in Downloads, say): not the same path in it.
+                            Text("This window's article is in \(wiki.name), and \(library.wikiName) is open now.")
+                                .foregroundStyle(.secondary)
+                                .padding()
+                        } else {
+                            let found = library.article(at: wanted.path) ?? Library.Article(title: wanted.path, path: wanted.path)
+                            ArticleView(library: library, article: found, position: history.position(of: found.path, in: library.historyWiki), history: history)
                         }
+                    }
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) { CloseWindowButton() }
+                    }
                 }
-                .id(library.stamp + "\u{0}" + path)
+                .id(library.stamp + "\u{0}" + article)
             } else {
                 Text("No Wikipedia is open.").foregroundStyle(.secondary)
             }
@@ -186,7 +207,8 @@ struct ArticleWindow: View {
         // But iOS hands Spotlight's result to the window in front all the same (it has no address
         // to match). Passed on as the app's own link, it goes where links go.
         .onContinueUserActivity(CSSearchableItemActionType) { activity in
-            guard let path = Spotlight.path(of: activity), let link = WidgetFeed.link(to: path) else { return }
+            guard case .article(let path, let wiki)? = Spotlight.link(of: activity),
+                  let link = WidgetFeed.link(to: path, wiki: wiki?.id) else { return }
             openURL(link)
         }
     }

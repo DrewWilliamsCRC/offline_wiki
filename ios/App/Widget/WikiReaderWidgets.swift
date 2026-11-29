@@ -105,7 +105,7 @@ struct ArticleWidgetView: View {
 
     var body: some View {
         content
-            .widgetURL(entry.article.flatMap { WidgetFeed.link(to: $0.path) })
+            .widgetURL(entry.article.flatMap { WidgetFeed.link(to: $0.path, wiki: $0.wiki) })
             .widgetBackground()
     }
 

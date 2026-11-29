@@ -574,21 +574,32 @@ Things to know:
   width); on an iPhone the two collapse into one screen after another, as before.
 - **More than one window, on an iPad** (`UIApplicationSupportsMultipleScenes`): Open in New Window
   (the article menu, and a row's context menu) opens `ArticleWindow`, a second `WindowGroup` keyed
-  by the article's path. Wikipedia's files are let go only once every window is in the background
+  by the article's wiki and path (`Wiki.qualified`, "wikivoyage_en/Paris"). With another book open
+  since (chosen in Downloads), it says its article is in the other wiki rather than show the same
+  path in this one (no test sees it: the search's window, brought forward by the switch, can
+  cover it whole); a window from before had a path alone, shown in the open book. Wikipedia's files are let go only once every window is in the background
   (`HoldsFiles`, which each window's root carries, looks at `connectedScenes`), since one window
   going away must not close the files under another. Each main window keeps its own `Requests` for
   what iOS sends it (a link, Spotlight); Shortcuts and Siri go to `Requests.shared`, which the first
   window to see a request takes. A link or a Spotlight result goes to a main window and brings it
   forward (`handlesExternalEvents`): an article window has no search, so it takes none, and none
   makes one. iOS hands a Spotlight result to the window in front all the same (it has no address
-  to match), so `ArticleWindow` passes it on as the app's own link (`WidgetFeed.link`).
+  to match), so `ArticleWindow` passes it on as the app's own link (`WidgetFeed.link`, with its
+  wiki).
   `testLinksReachTheSearchFromAnArticleWindow` covers both. The downloads sheet is the app's
   (`Downloads.showing`), so it shows in each main window at once.
 - **Links into the app** (`Links.swift`): `wikireader://article/<path>`, `wikireader://search?q=`
   and `wikireader://open?url=<wikipedia.org address>`, declared in `Info.plist`
   (`CFBundleURLTypes`). `RootView.onOpenURL` hands a `Link` to `Requests`; `SearchView` takes it
   (in `onChange`, and in `onAppear` for one that came before a Wikipedia was open) and replaces
-  whatever is on screen. A wikipedia.org address typed or pasted into the search field is read the
+  whatever is on screen. `article/<path>?wiki=<id>` (`wikivoyage_en`, only a Wikimedia project's:
+  `Wiki.known`) names the article's wiki, as widget taps and Spotlight results do: `RootView.take`
+  first opens a book of that wiki if the open one is of another (`store.open(book:)`, as choosing
+  Open in Downloads does), and the new search screen takes the link as it appears. With no book of
+  that wiki on the device, the search screen says so in an alert, with Downloads. Without a wiki
+  (Shortcuts, links from before) it opens in the open book. `testLinksOpenInTheirOwnWiki` covers
+  this, Spotlight included; it starts without `-preferredBook`, which would hold the book for the
+  whole launch, so that `store.open(book:)` could not change it. A wikipedia.org address typed or pasted into the search field is read the
   same way (`Link.page(typed:)`) and found with `Library.article(at:)`, which follows redirects and
   also tries a capital first letter, as Wikipedia does. An address in another language than the
   file's name gives, or while a Wikivoyage or Wiktionary is open, is answered with a note, not
@@ -603,8 +614,11 @@ Things to know:
   Open Wikipedia Address in a share-sheet shortcut is #39's way in from Safari. `Spotlight.swift`
   keeps the device's index to the articles in Recently read and Saved (`History` calls it when
   either list is stored, a two-second debounce; the first update of a run clears the domain), each
-  item's identifier the article's path; `RootView.onContinueUserActivity(CSSearchableItemActionType)`
-  opens it, where it was left. `testSpotlightFindsARecentArticle` drives the Home Screen's search:
+  item's identifier its wiki and path (`Wiki.qualified`: Wikipedia and Wikivoyage can each have a
+  Paris), and its description the wiki's name where that is not Wikipedia;
+  `RootView.onContinueUserActivity(CSSearchableItemActionType)` opens it (`Spotlight.link`, then as
+  a link of that wiki), where it was left. An item from before named the path alone, and opens in
+  the open book. `spotlightResult` (UITests/SpotlightSearch.swift) drives the Home Screen's search:
   a drag down opens it (tapping its Search button does not, in the simulator); it is an app of its
   own (`com.apple.Spotlight`); and the app must be left in the background, not ended, or Spotlight
   starts it without the test's `WIKI_DIR`. The intents themselves are not run by any test.
@@ -617,7 +631,9 @@ Things to know:
   has), and 24 picks with their openings when it
   comes forward with another file or picks a day old (`WidgetUpdates`). A pick is an article
   ranked at least `Library.wellKnownRank` (150: Kiwix's selection of the most-read, long and much
-  linked), never a "List of". A tap opens `wikireader://article/<path>`. The extension needs no
+  linked), never a "List of". A tap opens `wikireader://article/<path>?wiki=<id>`, in a book of the
+  article's wiki (`WidgetFeed.Article.wiki`; a feed from before has none, and opens in the open
+  book). The extension needs no
   privacy manifest of its own: it uses none of the APIs that want a reason. `WidgetUITests`
   (`TEST_RUNNER_WIDGET=1`) adds both to the simulator's Home Screen through SpringBoard and taps
   one; it changes that Home Screen, so it runs only when asked. Its version numbers are the
@@ -627,7 +643,10 @@ Things to know:
   never checks the catalog itself: the app uses the network only when asked.
 - **The UI tests start the app with `-reading NO`**, which overrides for one launch what the app
   remembers about being inside an article. Without it every test would start where the one before
-  it stopped. `testReopensWhereTheReaderLeftOff` relaunches without it.
+  it stopped. `testReopensWhereTheReaderLeftOff` relaunches without it. Likewise
+  `-preferredBook ""` (no book chosen): `testLinksOpenInTheirOwnWiki` switches books, which is
+  kept, and the "top" Wikipedia it leaves chosen would otherwise open in place of the full one in
+  every test after it (`testAddressInTheSearchField` then finds no Zürich).
 - **Theme and typeface** (`Look.swift`) are chosen in the article menu and kept in `@AppStorage`
   (`theme`, `typeface`). `ArticleServer.style()` ends with a style element of its own
   (`ArticleServer.lookID`) holding `Look.css`, which `WebController.setLook` rewrites on the page on
