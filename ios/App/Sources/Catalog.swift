@@ -148,6 +148,26 @@ struct Wiki: Equatable {
     /// "wikivoyage_en", as the reading history marks what belongs to it.
     var id: String { "\(project)_\(language)" }
 
+    /// The wiki of an `id` from outside the app (a link), or nil for one that is not a
+    /// Wikimedia project's.
+    static func known(id: String) -> Wiki? {
+        let wiki = Wiki(id: id)
+        return wiki.id == id && wiki.host != nil ? wiki : nil
+    }
+
+    /// "<id>/<path>": an article named across wikis in one string, as a Spotlight item and an
+    /// article window are, since two wikis can each have a Paris.
+    func qualified(_ path: String) -> String { "\(id)/\(path)" }
+
+    /// Takes `qualified` apart. One from before there were other wikis is a path alone, with no
+    /// wiki. A path can hold "/" (AC/DC), so only a known wiki's id before the first counts.
+    static func split(qualified string: String) -> (wiki: Wiki?, path: String) {
+        if let cut = string.firstIndex(of: "/"), let wiki = known(id: String(string[..<cut])) {
+            return (wiki, String(string[string.index(after: cut)...]))
+        }
+        return (nil, string)
+    }
+
     /// "Wikivoyage", for the reader.
     var name: String {
         Wiki.names[project] ?? project.prefix(1).uppercased() + project.dropFirst()

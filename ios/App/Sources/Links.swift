@@ -4,15 +4,18 @@ import SwiftUI
 /// What another app, a shortcut or a link on the web can ask Wiki Reader to show, through its own
 /// addresses:
 ///   wikireader://article/<path>            an article, by its path in the file (`Capital_city`)
+///   wikireader://article/<path>?wiki=<id>  the same in a book of that wiki (`wikivoyage_en`),
+///                                          opened first if another is open
 ///   wikireader://search?q=<words>          the search screen with those words in its field
 ///   wikireader://open?url=<address>        the article at a wikipedia.org address
 ///   wikireader://open?title=<title>        the article with that title, or a search for it
 ///   wikireader://random                    a random article
 /// Shortcuts and Siri ask for the same things through the app's intents (Intents.swift), and
-/// Spotlight for an article by its path. What comes in is untrusted: only a path, a title or words
-/// are taken from it, never an address to load.
+/// Spotlight for an article by its wiki and path. What comes in is untrusted: only a path, a title,
+/// words or a known wiki are taken from it, never an address to load.
 enum Link: Equatable {
-    case article(String)
+    /// With no wiki, in the book that is open.
+    case article(String, wiki: Wiki? = nil)
     case search(String)
     case wikipedia(language: String, path: String)
     case title(String)
@@ -28,7 +31,7 @@ enum Link: Equatable {
         case "article":
             let path = String(url.path.dropFirst()) // percent-decoded
             guard !path.isEmpty else { return nil }
-            self = .article(path)
+            self = .article(path, wiki: item("wiki").flatMap(Wiki.known(id:)))
         case "search":
             self = .search(item("q") ?? "")
         case "open":

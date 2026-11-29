@@ -25,10 +25,11 @@ final class WikisUITests: XCTestCase {
                           "needs \(prefixes.joined(separator: ", ")) in TEST_RUNNER_WIKI_DIR")
     }
 
-    /// Starts the app on the search screen with `book` open, or the default one for nil.
+    /// Starts the app on the search screen with `book` open, or the default one for nil, whichever
+    /// an earlier test switched to.
     private func launch(_ book: String?) {
         app.terminate()
-        app.launchArguments = ["-reading", "NO"] + (book.map { ["-preferredBook", $0] } ?? [])
+        app.launchArguments = ["-reading", "NO", "-preferredBook", book ?? ""]
         app.launch()
         XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: 15))
     }
@@ -125,6 +126,53 @@ final class WikisUITests: XCTestCase {
         app.listRow("Paris").swipeLeft()
         XCTAssertTrue(app.buttons["Remove"].waitForExistence(timeout: 10))
         app.buttons["Remove"].tap()
+    }
+
+    /// A link (as a widget's tap is) or a Spotlight result names its article's wiki: it opens in a
+    /// book of that wiki, which is opened first if another is, and a wiki that is not on the
+    /// device is said to be missing rather than the same path shown in another.
+    func testLinksOpenInTheirOwnWiki() throws {
+        try needs(["wikipedia_en_top_nopic_", "wikivoyage_en_all_nopic_"])
+        guard #available(iOS 16.4, *) else { throw XCTSkip("opening an address from a test needs iOS 16.4") }
+        // Not launch(nil): its -preferredBook would hold the book for the whole launch, and the
+        // links could not switch it. Whichever book an earlier run left chosen opens.
+        app.terminate()
+        app.launchArguments = ["-reading", "NO"]
+        app.launch()
+        XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: 15))
+
+        app.open(URL(string: "wikireader://article/Paris?wiki=wikivoyage_en")!)
+        XCTAssertTrue(app.navigationBars["Paris"].waitForExistence(timeout: 20), "the link did not open")
+        backToLists()
+        XCTAssertTrue(app.navigationBars["Wikivoyage"].waitForExistence(timeout: 10), "Wikivoyage was not opened for its article")
+
+        app.open(URL(string: "wikireader://article/Photosynthesis?wiki=wikipedia_en")!)
+        XCTAssertTrue(app.navigationBars["Photosynthesis"].waitForExistence(timeout: 20), "the link did not open")
+        backToLists()
+        XCTAssertTrue(app.navigationBars["Wikipedia"].waitForExistence(timeout: 10), "Wikipedia was not opened for its article")
+
+        // Wikivoyage's Paris, read above, from Spotlight while Wikipedia is open.
+        sleep(3) // Spotlight is told of the articles read a moment after
+        let result = spotlightResult(typing: "Paris", matching: NSPredicate(format: "label BEGINSWITH 'Paris' AND label CONTAINS 'Wiki Reader'"))
+        XCTAssertTrue(result.exists, "the search found no Paris from Wiki Reader")
+        shot("wikis-5-spotlight")
+        result.tap()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 20), "the app did not open")
+        XCTAssertTrue(app.navigationBars["Paris"].waitForExistence(timeout: 20), "Spotlight's article did not open")
+        backToLists()
+        XCTAssertTrue(app.navigationBars["Wikivoyage"].waitForExistence(timeout: 10), "Spotlight's Paris opened in Wikipedia")
+
+        // Wiktionary is not here.
+        app.open(URL(string: "wikireader://article/serendipity?wiki=wiktionary_en")!)
+        let alert = app.alerts.firstMatch
+        XCTAssertTrue(alert.waitForExistence(timeout: 10), "nothing was said of a wiki not on the device")
+        XCTAssertTrue(alert.staticTexts["That article is in Wiktionary, which is not on this device."].exists)
+        shot("wikis-6-not-here")
+        alert.buttons["OK"].tap()
+
+        // Left with Wikipedia chosen, as the other tests expect to find it.
+        app.open(URL(string: "wikireader://article/Photosynthesis?wiki=wikipedia_en")!)
+        XCTAssertTrue(app.navigationBars["Photosynthesis"].waitForExistence(timeout: 20))
     }
 
     /// A Wikipedia address pasted while Wikivoyage is open is answered with a note, not with
