@@ -461,6 +461,8 @@ class ReaderScreen(
                 Toast.makeText(activity, "That link leaves Wikipedia and needs the internet.", Toast.LENGTH_SHORT).show()
                 return true
             }
+            // A link in the article above an open note: the note belongs to the page being left.
+            hideNote()
             // A link may point at a redirect ("USA"). Load the real article so its own links resolve.
             val path = pathOf(url)
             val real = runCatching { library.resolvePath(path) }.getOrNull()
