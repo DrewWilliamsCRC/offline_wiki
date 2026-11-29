@@ -216,6 +216,9 @@ final class WebController: NSObject, ObservableObject, WKNavigationDelegate, UIS
         let script = """
             const root = document.querySelector('.mw-parser-output') || document.body;
             const skip = 'table, .infobox, .navbox, .reflist, .references, .mw-references-wrap, figure, .thumb, .hatnote, .gallery, .sidebar, .metadata, .noprint, style, .mw-editsection';
+            // Marks left by an earlier Listen on this page go first, or one that is now hidden could
+            // share a number with a part of this one.
+            document.querySelectorAll('[data-wr-say]').forEach(el => el.removeAttribute('data-wr-say'));
             const parts = [];
             let n = 0;
             for (const el of root.querySelectorAll('h2, h3, h4, h5, h6, p, li')) {
