@@ -589,6 +589,38 @@ final class WikiReaderUITests: XCTestCase {
         return (Double(total.0) / count, Double(total.1) / count, Double(total.2) / count)
     }
 
+    /// Listen reads the article aloud from its title, a section at a time to skip by, with the page
+    /// following along, and can be paused and stopped.
+    func testListenToAnArticle() throws {
+        // At no volume: the simulator would otherwise read out loud.
+        app.terminate()
+        app.launchArguments = ["-reading", "NO", "-speechVolume", "0"]
+        app.launch()
+        _ = openArticle(typing: "photosyn", choosing: "Photosynthesis")
+        app.buttons["More"].tap()
+        XCTAssertTrue(app.buttons["Listen"].waitForExistence(timeout: 10), "the menu has no Listen")
+        app.buttons["Listen"].tap()
+        XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 15), "listening did not start")
+        let section = app.staticTexts["listening-section"]
+        XCTAssertEqual(section.label, "Photosynthesis", "it does not start with the title")
+        shot("30-listening")
+
+        // The next section starts at its heading, which the page brings on screen.
+        app.buttons["Next Section"].tap()
+        expectation(for: NSPredicate(format: "label == 'Overview'"), evaluatedWith: section)
+        waitForExpectations(timeout: 10)
+        let heading = app.webViews.firstMatch.staticTexts.matching(NSPredicate(format: "label == 'Overview'")).firstMatch
+        expectation(for: NSPredicate(format: "isHittable == true"), evaluatedWith: heading)
+        waitForExpectations(timeout: 10)
+
+        app.buttons["Pause"].tap()
+        XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: 5), "pausing did not pause")
+        app.buttons["Play"].tap()
+        XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 5), "playing did not carry on")
+        app.buttons["Stop Listening"].tap()
+        XCTAssertFalse(app.buttons["Pause"].waitForExistence(timeout: 3), "stopping left the controls up")
+    }
+
     /// Searches for `query`, opens the result titled `title`, and returns the article's heading.
     private func openArticle(typing query: String, choosing title: String) -> XCUIElement {
         let field = app.searchFields.firstMatch
