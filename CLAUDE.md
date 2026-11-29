@@ -209,12 +209,13 @@ Things that span files:
   are several (`Snapshot.kind`), and `-preferredBook <book>` sets the choice for one launch, as
   the UI tests do.
 - **Both apps hold the files open only while on screen** (`Library.hold` and `release`, called from
-  `MainActivity.onStart`/`onStop` and from `RootView`'s scene phase). Out of sight, a read opens
-  them for just that read. Otherwise a snapshot deleted over USB would keep its 53 GB and `update`
-  could not send the new one. Coming forward, each app compares the files' names, sizes and dates
-  with what it opened (`Library.changed`, `LibraryStore.reload`) and starts afresh if they differ,
-  which is also how a newly copied index is noticed. On Android the index is memory-mapped and
-  only unmapped by the garbage collector, hence the `gc()` in `onStop`.
+  `MainActivity.onStart`/`onStop` and, on iOS, from `HoldsFiles`, once every window is out of
+  sight). Out of sight, a read opens them for just that read. Otherwise a snapshot deleted over USB
+  would keep its 53 GB and `update` could not send the new one. Coming forward, each app compares
+  the files' names, sizes and dates with what it opened (`Library.changed`, `LibraryStore.reload`)
+  and starts afresh if they differ, which is also how a newly copied index is noticed. On Android
+  the index is memory-mapped and only unmapped by the garbage collector, hence the `gc()` in
+  `onStop`.
 - **Both apps open where they were left.** The history keeps, per article, how far down it the
   reader was (0 to 1), and whether an article or the search screen was showing. Recently read
   articles reopen at that place; search results open at the top. **Each wiki has its own
@@ -560,6 +561,23 @@ Things to know:
   opens it. A link out of Wikipedia gets Open in Browser and Copy Link; one within the page
   (a footnote, a section) gets no menu, since WebKit's own preview would try the web. The preview's
   texts reach UI tests as "other" elements, not static texts.
+- **The search screen is a split view** (`NavigationSplitView`): its list selects the article
+  (`SearchView.selection`), which the detail column shows in a `NavigationStack` of its own, a new
+  `ArticleView` per article (`.id(reading)`). On an iPad the list is a sidebar beside the article,
+  so a search leaves the article on screen (`showSearch` clears the selection only in a compact
+  width); on an iPhone the two collapse into one screen after another, as before.
+- **More than one window, on an iPad** (`UIApplicationSupportsMultipleScenes`): Open in New Window
+  (the article menu, and a row's context menu) opens `ArticleWindow`, a second `WindowGroup` keyed
+  by the article's path. Wikipedia's files are let go only once every window is in the background
+  (`HoldsFiles`, which each window's root carries, looks at `connectedScenes`), since one window
+  going away must not close the files under another. Each main window keeps its own `Requests` for
+  what iOS sends it (a link, Spotlight); Shortcuts and Siri go to `Requests.shared`, which the first
+  window to see a request takes. A link or a Spotlight result goes to a main window and brings it
+  forward (`handlesExternalEvents`): an article window has no search, so it takes none, and none
+  makes one. iOS hands a Spotlight result to the window in front all the same (it has no address
+  to match), so `ArticleWindow` passes it on as the app's own link (`WidgetFeed.link`).
+  `testLinksReachTheSearchFromAnArticleWindow` covers both. The downloads sheet is the app's
+  (`Downloads.showing`), so it shows in each main window at once.
 - **Links into the app** (`Links.swift`): `wikireader://article/<path>`, `wikireader://search?q=`
   and `wikireader://open?url=<wikipedia.org address>`, declared in `Info.plist`
   (`CFBundleURLTypes`). `RootView.onOpenURL` hands a `Link` to `Requests`; `SearchView` takes it
@@ -589,7 +607,8 @@ Things to know:
   on the Home Screen and the Lock Screen. They never open Wikipedia: an extension has too little
   memory, and the file is the app's. The app writes `widget.json` into the App Group
   `group.dev.offlinewiki.reader` (`WidgetFeed`, in `App/Shared`, which both targets compile):
-  the article read last each time it leaves the screen, and 24 picks with their openings when it
+  the article read last each time the app leaves the screen (in `HoldsFiles`, once every window
+  has), and 24 picks with their openings when it
   comes forward with another file or picks a day old (`WidgetUpdates`). A pick is an article
   ranked at least `Library.wellKnownRank` (150: Kiwix's selection of the most-read, long and much
   linked), never a "List of". A tap opens `wikireader://article/<path>`. The extension needs no

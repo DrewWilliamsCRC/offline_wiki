@@ -30,7 +30,7 @@ final class AppStoreScreenshots: XCTestCase {
         // Search: results as the reader types, well-known articles first.
         field.tap()
         field.typeText("apollo")
-        XCTAssertTrue(app.staticTexts["Apollo 11"].waitForExistence(timeout: 10), "no results")
+        XCTAssertTrue(app.listRow("Apollo 11").waitForExistence(timeout: 10), "no results")
         sleep(1)
         shot("2-search")
 
@@ -85,7 +85,7 @@ final class AppStoreScreenshots: XCTestCase {
     }
 
     private func open(_ title: String) {
-        let result = app.staticTexts[title].firstMatch
+        let result = app.listRow(title)
         XCTAssertTrue(result.waitForExistence(timeout: 10), "no \(title) result")
         result.tap()
         XCTAssertTrue(app.webViews.firstMatch.staticTexts[title].firstMatch.waitForExistence(timeout: 20), "\(title) did not load")
@@ -97,7 +97,7 @@ final class AppStoreScreenshots: XCTestCase {
         let field = app.searchFields.firstMatch
         // A tap on Back while a menu is still closing can go nowhere, so it is tried again.
         for _ in 0..<3 where !field.waitForExistence(timeout: 3) {
-            app.navigationBars.buttons.firstMatch.tap()
+            app.backToSearch()
         }
         XCTAssertTrue(field.waitForExistence(timeout: 10), "the search screen did not come back")
         if field.buttons["Clear text"].exists { field.buttons["Clear text"].firstMatch.tap() }

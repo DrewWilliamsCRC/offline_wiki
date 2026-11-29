@@ -16,6 +16,8 @@ struct ArticleView: View {
     @AppStorage("theme") private var theme = Theme.system
     @AppStorage("typeface") private var typeface = Typeface.standard
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.supportsMultipleWindows) private var supportsMultipleWindows
     @State private var showingSections = false
 
     private static let sizes = [80, 90, 100, 115, 130, 150, 175, 200]
@@ -50,6 +52,9 @@ struct ArticleView: View {
                             Button { speaker.active ? speaker.stop() : listen() } label: {
                                 Label(speaker.active ? "Stop Listening" : "Listen", systemImage: speaker.active ? "stop.circle" : "headphones")
                             }
+                        }
+                        if supportsMultipleWindows, let article = web.article {
+                            Button { openWindow(value: article.path) } label: { Label("Open in New Window", systemImage: "rectangle.badge.plus") }
                         }
                         if let address = web.onlineAddress, let article = web.article {
                             ShareLink(item: address, subject: Text(article.title)) { Label("Share", systemImage: "square.and.arrow.up") }
