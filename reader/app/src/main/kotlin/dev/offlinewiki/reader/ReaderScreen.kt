@@ -6,6 +6,13 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.net.Uri
+import android.text.Html
+import android.text.Spannable
+import android.text.SpannableStringBuilder
+import android.text.TextPaint
+import android.text.method.LinkMovementMethod
+import android.text.style.ClickableSpan
+import android.text.style.URLSpan
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -17,8 +24,10 @@ import android.widget.BaseAdapter
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ListView
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import wikireader.core.ArticleNotes
 import wikireader.core.ArticleSections
 import java.io.ByteArrayInputStream
 
@@ -118,6 +127,60 @@ class ReaderScreen(
         addView(sectionList, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
     }
 
+    // A footnote's note, shown over the foot of the article when its mark ([12]) is tapped, in
+    // place of a jump to the references and back: on e-ink each jump is a whole redraw, and the
+    // reader loses their place.
+    private val noteText = TextView(activity).apply {
+        textSize = 18f
+        setTextColor(Color.BLACK)
+        setLinkTextColor(Color.BLACK)
+        highlightColor = Color.TRANSPARENT
+        movementMethod = LinkMovementMethod.getInstance()
+        setPadding(Ui.dp(activity, 14), Ui.dp(activity, 10), Ui.dp(activity, 14), Ui.dp(activity, 14))
+    }
+
+    // At most half the screen, so that the place in the article the note belongs to stays in view.
+    private val noteScroll = object : ScrollView(activity) {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val most = activity.resources.displayMetrics.heightPixels / 2
+            super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(most, MeasureSpec.AT_MOST))
+        }
+    }.apply {
+        overScrollMode = View.OVER_SCROLL_NEVER
+        isVerticalFadingEdgeEnabled = false
+        isVerticalScrollBarEnabled = false
+        addView(noteText)
+    }
+
+    private val notePanel = LinearLayout(activity).apply {
+        orientation = LinearLayout.VERTICAL
+        setBackgroundColor(Color.WHITE)
+        visibility = View.GONE
+        isClickable = true // a tap on it stays off the article beneath
+        addView(Ui.rule(activity), ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(activity, 2))
+        val header = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            isBaselineAligned = false
+            gravity = Gravity.CENTER_VERTICAL
+            addView(TextView(activity).apply {
+                text = NOTE
+                typeface = Typeface.DEFAULT_BOLD
+                textSize = 18f
+                setTextColor(Color.BLACK)
+                setPadding(Ui.dp(activity, 14), 0, 0, 0)
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(
+                Ui.button(activity, "Close") { hideNote() },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(activity, 48)).apply {
+                    setMargins(0, Ui.dp(activity, 6), Ui.dp(activity, 8), Ui.dp(activity, 6))
+                },
+            )
+        }
+        addView(header)
+        addView(Ui.rule(activity), ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(activity, 1))
+        addView(noteScroll, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+    }
+
     private val web = WebView(activity).apply {
         setBackgroundColor(Color.WHITE)
         overScrollMode = View.OVER_SCROLL_NEVER
@@ -143,6 +206,7 @@ class ReaderScreen(
         val content = FrameLayout(activity).apply {
             addView(web, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             addView(sectionsPanel, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            addView(notePanel, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
         }
         addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         addView(Ui.rule(activity), ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(activity, 1))
@@ -153,7 +217,7 @@ class ReaderScreen(
             isBaselineAligned = false
             fun add(v: View, weight: Float) = addView(v, LinearLayout.LayoutParams(0, Ui.dp(activity, 52), weight))
             add(Ui.button(activity, "Back", fit = true) { onBack() }, 1.2f)
-            add(Ui.button(activity, "Search", fit = true) { hideSections(); onSearch() }, 1.5f)
+            add(Ui.button(activity, "Search", fit = true) { hideSections(); hideNote(); onSearch() }, 1.5f)
             add(Ui.button(activity, "Sections", fit = true) { toggleSections() }, 1.9f)
             add(Ui.button(activity, "A−", fit = true) { changeZoom(-1) }, 0.9f)
             add(Ui.button(activity, "A+", fit = true) { changeZoom(1) }, 0.9f)
@@ -168,6 +232,7 @@ class ReaderScreen(
     fun open(path: String, position: Float = 0f) {
         hasPage = true
         hideSections()
+        hideNote()
         returning = if (position > 0f) path to position else null
         web.loadUrl(urlFor(path))
     }
@@ -186,11 +251,15 @@ class ReaderScreen(
     }
 
     /**
-     * Closes the list of sections if it is open; otherwise goes back one step, which is the place
-     * a jump to a section was made from, or the previous article. False if there is nothing to go
-     * back to.
+     * Closes a note or the list of sections if one is open; otherwise goes back one step, which is
+     * the place a jump to a section was made from, or the previous article. False if there is
+     * nothing to go back to.
      */
     fun back(): Boolean {
+        if (noteShowing()) {
+            hideNote()
+            return true
+        }
         if (sectionsShowing()) {
             hideSections()
             return true
@@ -202,6 +271,7 @@ class ReaderScreen(
 
     /** Moves one screen down (1) or up (-1), keeping a line of overlap so the eye can find its place. */
     fun turnPage(direction: Int) {
+        if (noteShowing()) return noteScroll.scrollBy(0, direction * (noteScroll.height - Ui.dp(activity, 32)))
         if (sectionsShowing()) return turnSectionsPage(direction)
         returning = null // the reader has taken over
         val step = web.height - Ui.dp(activity, 32)
@@ -224,6 +294,7 @@ class ReaderScreen(
 
     private fun toggleSections() {
         if (sectionsShowing()) return hideSections()
+        hideNote()
         val path = currentPath() ?: return
         val found = synchronized(outlines) { outlines[path] }
             ?: runCatching { item(path)?.bytes?.let(ArticleSections::parse) }.getOrNull().orEmpty()
@@ -249,6 +320,69 @@ class ReaderScreen(
         if (section == null) return web.scrollTo(0, 0)
         val page = web.url?.substringBefore('#') ?: return
         web.loadUrl(page + "#" + Uri.encode(section.id))
+    }
+
+    private fun noteShowing(): Boolean = notePanel.visibility == View.VISIBLE
+
+    private fun hideNote() {
+        notePanel.visibility = View.GONE
+    }
+
+    /**
+     * Shows the note a footnote mark leads to (`cite_note-Smith-3`), read from the article's HTML.
+     * One that cannot be found there is jumped to in the references instead, as before notes.
+     */
+    private fun showNote(id: String) {
+        hideSections()
+        val path = currentPath() ?: return
+        val html = runCatching { item(path)?.bytes?.let { ArticleNotes.find(it, id) } }.getOrNull()
+        if (html == null) {
+            val page = web.url?.substringBefore('#') ?: return
+            return web.loadUrl(page + "#" + Uri.encode(id))
+        }
+        noteText.text = noteSpans(html)
+        noteScroll.scrollTo(0, 0)
+        notePanel.visibility = View.VISIBLE
+    }
+
+    /** A note's HTML as text, with its links underlined in black and followed as the article's are. */
+    private fun noteSpans(html: String): CharSequence {
+        val text = SpannableStringBuilder(Html.fromHtml(html, Html.FROM_HTML_MODE_COMPACT))
+        for (link in text.getSpans(0, text.length, URLSpan::class.java)) {
+            val (start, end, href) = Triple(text.getSpanStart(link), text.getSpanEnd(link), link.url)
+            text.removeSpan(link)
+            text.setSpan(object : ClickableSpan() {
+                override fun onClick(widget: View) = followFromNote(href)
+                override fun updateDrawState(paint: TextPaint) {
+                    paint.color = Color.BLACK
+                    paint.isUnderlineText = true
+                }
+            }, start, end, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        return text.trim()
+    }
+
+    /**
+     * A link in a note: another note shows in its place, another article opens in place of this
+     * one, a place in this one (a reference list's entry) is jumped to, and anything on the web
+     * says it needs the internet.
+     */
+    private fun followFromNote(href: String) {
+        // A note can cite a source of its own ([1]): that one replaces it in the panel.
+        if (href.startsWith("#cite_note-")) return showNote(Uri.decode(href.substring(1)))
+        hideNote()
+        val external = listOf("http:", "https:", "//", "mailto:").any { href.startsWith(it, ignoreCase = true) }
+        when {
+            href.startsWith("#") -> web.url?.substringBefore('#')?.let { web.loadUrl(it + href) }
+            external -> Toast.makeText(activity, "That link leaves Wikipedia and needs the internet.", Toast.LENGTH_SHORT).show()
+            else -> {
+                val path = Uri.decode(href.removePrefix("./").substringBefore('#'))
+                val fragment = href.substringAfter('#', "").let { if (it.isEmpty()) "" else "#$it" }
+                // As for a link in the article: a redirect ("USA") opens the article it leads to.
+                val real = runCatching { library.resolvePath(path) }.getOrNull() ?: path
+                web.loadUrl(urlFor(real) + fragment)
+            }
+        }
     }
 
     private fun currentPath(): String? = web.url?.let { pathOf(Uri.parse(it)) }?.takeIf { it.isNotEmpty() }
@@ -319,6 +453,10 @@ class ReaderScreen(
         /** Link taps. Articles open here; anything on the real internet cannot, and says so. */
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val url = request.url
+            if (url.scheme == NOTE_SCHEME) { // a footnote mark: see withNotes
+                showNote(url.schemeSpecificPart)
+                return true
+            }
             if (url.host != HOST) {
                 Toast.makeText(activity, "That link leaves Wikipedia and needs the internet.", Toast.LENGTH_SHORT).show()
                 return true
@@ -368,7 +506,7 @@ class ReaderScreen(
         if (mainFrame && item.bytes.size < 2048 && String(item.bytes).contains("http-equiv=\"refresh\"")) forwarding += path
         val article = mainFrame && type == "text/html"
         if (article) ArticleSections.parse(item.bytes).let { synchronized(outlines) { outlines[path] = it } }
-        val bytes = if (article) withStyle(item.bytes) else item.bytes
+        val bytes = if (article) withNotes(withStyle(item.bytes)) else item.bytes
         return response(type, bytes, 200, item.mimeType.substringAfter("charset=", "utf-8").substringBefore(';').trim())
     }
 
@@ -398,6 +536,34 @@ class ReaderScreen(
         return html.copyOfRange(0, at) + STYLE_BYTES + html.copyOfRange(at, html.size)
     }
 
+    /**
+     * Points an article's footnote marks at an address of the reader's own. With scripts off, a
+     * tap on a link within the page cannot be caught (WebView may simply scroll), but a link to
+     * another address reaches [Client.shouldOverrideUrlLoading], which shows the note.
+     */
+    private fun withNotes(html: ByteArray): ByteArray {
+        val out = java.io.ByteArrayOutputStream(html.size + 4096)
+        var from = 0
+        while (true) {
+            val at = find(html, NOTE_LINK, from)
+            if (at < 0) break
+            out.write(html, from, at - from)
+            out.write(NOTE_LINK_TO)
+            from = at + NOTE_LINK.size
+        }
+        out.write(html, from, html.size - from)
+        return out.toByteArray()
+    }
+
+    private fun find(data: ByteArray, wanted: ByteArray, from: Int): Int {
+        var i = from
+        outer@ while (i <= data.size - wanted.size) {
+            for (k in wanted.indices) if (data[i + k] != wanted[k]) { i++; continue@outer }
+            return i
+        }
+        return -1
+    }
+
     private fun indexOf(data: ByteArray, wanted: ByteArray): Int {
         val limit = minOf(data.size, 256 * 1024) - wanted.size
         outer@ for (i in 0..limit) {
@@ -413,6 +579,10 @@ class ReaderScreen(
         const val DEFAULT_ZOOM = 2
         const val MISSING_TITLE = "Not found"
         const val TOP = "(Top)"
+        const val NOTE = "Note"
+        const val NOTE_SCHEME = "wikinote"
+        val NOTE_LINK = "href=\"#cite_note-".toByteArray()
+        val NOTE_LINK_TO = "href=\"$NOTE_SCHEME:cite_note-".toByteArray()
         const val SETTLE_MILLIS = 150L
         const val SETTLE_CHECKS = 6  // looks in a row with the same length before the page counts as laid out
         const val SETTLE_LOOKS = 60  // looks before giving up waiting for that: nine seconds

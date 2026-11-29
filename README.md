@@ -23,6 +23,8 @@ What Wiki Reader does on both:
 - Opens where you left it: on the article you were reading, at the same place. The list of what
   you read recently says how far you got in each, and reopens them there.
 - Has a Sections list for moving around a long article, and a text size control.
+- Shows a footnote's note over the article when its mark is tapped, rather than jumping to the
+  references at the end.
 - Hides the gaps that missing pictures leave behind: empty frames, map labels, flag captions.
 - Downloads Wikipedia and its index itself, over Wi-Fi, if they are not copied over (see
   [Downloading in the app](#downloading-in-the-app)).

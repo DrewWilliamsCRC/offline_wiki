@@ -1,5 +1,6 @@
 package wikireader.indexer
 
+import wikireader.core.ArticleNotes
 import wikireader.core.ArticleSections
 import wikireader.core.TitleIndex
 import wikireader.core.ZimFile
@@ -17,6 +18,9 @@ private const val USAGE = """usage:
   cat <file.zim> <path>        print an item's content (follows redirects), e.g. cat wiki.zim Photosynthesis
   sections <file.zim> <path>   print an article's section headings as the app's menu lists them:
                                level, id and title, tab-separated
+  notes <file.zim> <path>...   print the note each of an article's footnote marks leads to, as the
+                               Android app shows it: path, id and the note's text (tags removed),
+                               tab-separated, or NOT FOUND
   info <file.zim>              print basic facts about the file"""
 
 fun main(args: Array<String>) {
@@ -55,6 +59,14 @@ private fun run(args: Array<String>, zimFile: File) {
             "sections" -> {
                 val entry = zim.find('C', args.getOrNull(2) ?: fail(USAGE)) ?: fail("not found: ${args[2]}")
                 for (s in ArticleSections.parse(zim.content(zim.resolve(entry)))) println("${s.level}\t${s.id}\t${s.title}")
+            }
+            "notes" -> for (path in args.drop(2).ifEmpty { fail(USAGE) }) {
+                val entry = zim.find('C', path) ?: fail("not found: $path")
+                val html = zim.content(zim.resolve(entry))
+                for (id in ArticleNotes.linked(html)) {
+                    val text = ArticleNotes.find(html, id)?.replace(Regex("<[^>]*>"), "")?.replace(Regex("\\s+"), " ")?.trim()
+                    println("$path\t$id\t${text ?: "NOT FOUND"}")
+                }
             }
             "info" -> {
                 println("entries: ${zim.entryCount}, clusters: ${zim.clusterCount}")
