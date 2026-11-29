@@ -31,6 +31,7 @@ class IndexBuilder(
     private val count = end - first
 
     private val isArticle = BitSet(count)
+    private val isCategory = BitSet(count)          // a list of the pages in a category (see rankArticles)
     private val redirectTo = IntArray(count) { -1 } // absolute entry index, for redirects
     private val clusterOf = IntArray(count)          // where each article's content is, to look up its size
     private val blobOf = IntArray(count)
@@ -69,12 +70,15 @@ class IndexBuilder(
         zim.scanEntries(first, end) { e ->
             val i = e.index - first
             textStart[i] = text.size
-            val wanted = (front == null || front.get(e.index)) && (e.isRedirect || zim.isHtml(e))
+            // A part of a category's list is a fragment that Kiwix's reader fetches with a script,
+            // nothing a reader would open by itself.
+            val wanted = (front == null || front.get(e.index)) && (e.isRedirect || zim.isHtml(e)) && !e.path.startsWith(CATEGORY_PART)
             if (wanted) {
                 if (e.isRedirect) {
                     redirectTo[i] = e.redirectIndex
                 } else {
                     isArticle.set(i)
+                    if (e.path.startsWith(CATEGORY)) isCategory.set(i)
                     clusterOf[i] = e.cluster
                     blobOf[i] = e.blob
                     tier[i] = (popular.indexOfFirst { e.path in it } + 1).toByte()
@@ -115,6 +119,9 @@ class IndexBuilder(
      *  - length, since well-developed articles are long;
      *  - the number of alternative names (redirects) pointing at it, capped because list articles
      *    collect thousands of them without being popular.
+     * A category's page, which Wiktionary has and Wikipedia's ZIM does not, is only a list of other
+     * pages, and the longest in the file at that: it ranks 0, last of all and never Random's, so
+     * that "cat" lists cats and catch before "Category:Hindi indeclinable adjectives".
      */
     private fun rankArticles(inbound: IntArray): ByteArray {
         log("measuring ${isArticle.cardinality()} articles in ${zim.clusterCount} clusters")
@@ -138,7 +145,7 @@ class IndexBuilder(
             val boost = if (bytes < STUB_BYTES) 0 else TIER_BOOST[minOf(tier[i].toInt(), TIER_BOOST.size - 1)]
             if (boost > 0) perTier[tier[i].toInt()]++
             val score = boost + 7 * log2(1.0 + bytes / 1024.0) + 5 * log2(1.0 + minOf(inbound[i], 200))
-            rank[i] = score.roundToInt().coerceIn(0, 255).toByte()
+            rank[i] = if (isCategory.get(i)) 0 else score.roundToInt().coerceIn(0, 255).toByte()
             i = isArticle.nextSetBit(i + 1)
         }
         if (popular.isNotEmpty()) log("articles found in the popular selections: " + perTier.drop(1).take(popular.size).joinToString())
@@ -330,6 +337,8 @@ class IndexBuilder(
     private companion object {
         const val SPACE = ' '.code.toByte()
         const val STUB_BYTES = 2048
+        const val CATEGORY = "Category:" // the path of a category's page
+        const val CATEGORY_PART = "_categories_partials_" // the path of a part of its list
         val TIER_BOOST = intArrayOf(0, 100, 55, 30)            // not selected, then each popular set in order
         val REDIRECT_FACTOR = doubleArrayOf(0.85, 0.85, 0.55, 0.35) // by number of significant words: 0-1, 2, 3+
         const val SHORT_FORM_FACTOR = 0.92
