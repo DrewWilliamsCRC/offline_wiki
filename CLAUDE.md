@@ -268,7 +268,8 @@ Things that span files:
   `<link>`. Older builds write `class="reference-text"`; newer ones (the Ray Charles file)
   `class="mw-reference-text reference-text"`, and number their marks apart from the ids. In the
   note, a link to another note replaces it, others open as the article's do, and a note that
-  cannot be found is jumped to as before. Back closes it, and the page keys page through it.
+  cannot be found is jumped to as before. Back closes it, as does following a link in the article
+  above it, and the page keys page through it.
   `indexer notes` lists the note behind every mark of an article: none missing in about 5,000
   notes from 130 articles of the June 2026 file and the Ray Charles one. Only Android uses
   `ArticleNotes`; iOS reads the note from the page with a script (`NoteView`), so there is no
