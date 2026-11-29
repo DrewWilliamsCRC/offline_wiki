@@ -7,12 +7,17 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * What the app can download: each Wikipedia on offer and its title index, as `./wiki.sh publish`
- * lists them in catalog.json on this repository's "downloads" release. Wikipedia itself comes from
- * Kiwix; only the index and the list are kept on GitHub.
+ * What the app can download: each book on offer (each size of Wikipedia, Wikivoyage and Wiktionary)
+ * and its title index, as `./wiki.sh publish` lists them in catalog.json on this repository's
+ * "downloads" release. The books themselves come from Kiwix; only the indexes and the list are kept
+ * on GitHub.
+ *
+ * Wikipedia is listed under "books" and the others under "more_books", which versions of the app
+ * from before they could be told apart do not read: those would open only the biggest book. This
+ * one reads both, as one list.
  */
 class Catalog(val books: List<Book>) {
-    /** A Wikipedia and its index; [files] in the order to download them, the small index first. */
+    /** A book and its index; [files] in the order to download them, the small index first. */
     class Book(val id: String, val title: String, val about: String, val files: List<Remote>) {
         val size: Long get() = files.sumOf { it.size }
     }
@@ -44,9 +49,11 @@ class Catalog(val books: List<Book>) {
         fun parse(text: String): Catalog = try {
             val json = JSONObject(text)
             if (json.getInt("format") != FORMAT) throw IOException("the list of downloads is for a newer Wiki Reader: update the app")
-            val books = json.getJSONArray("books")
-            Catalog((0 until books.length()).map { i ->
-                val book = books.getJSONObject(i)
+            val listed = json.getJSONArray("books")
+            val more = json.optJSONArray("more_books")
+            val books = (0 until listed.length()).map(listed::getJSONObject) +
+                (0 until (more?.length() ?: 0)).map { more!!.getJSONObject(it) }
+            Catalog(books.map { book ->
                 val files = book.getJSONArray("files")
                 Book(
                     book.getString("id"),
@@ -62,7 +69,7 @@ class Catalog(val books: List<Book>) {
                     },
                 ).also {
                     if (it.files.none { file -> file.name.endsWith(".zim") }) {
-                        throw IOException("the list of downloads has no Wikipedia file for ${it.title}")
+                        throw IOException("the list of downloads has no .zim file for ${it.title}")
                     }
                 }
             })
@@ -85,6 +92,48 @@ object Http {
             setRequestProperty("User-Agent", "WikiReader (Android)")
             if (from > 0) setRequestProperty("Range", "bytes=$from-")
         }
+}
+
+/**
+ * Which wiki a book is, from the start of its file's name or its id (`wikivoyage_en_all_nopic`):
+ * the project and the language. Every size of a wiki, with pictures or without, has the same
+ * articles at the same paths, so they share the reading history; another wiki keeps its own. The
+ * iOS app has the same (Catalog.swift).
+ */
+data class Wiki(val project: String, val language: String) {
+    /** "wikivoyage_en", as the reading history marks what belongs to it. */
+    val id: String get() = "${project}_$language"
+
+    /** "Wikivoyage", for the reader. */
+    val name: String get() = NAMES[project] ?: project.replaceFirstChar { it.uppercaseChar() }
+
+    /** "Wikivoyage, the travel guide": the wiki, and what it is to a reader who has not met it. */
+    val heading: String get() = KINDS[project]?.let { "$name, $it" } ?: name
+
+    companion object {
+        /**
+         * English Wikipedia: what the app read before there were others, and so the wiki of
+         * history kept without one, and of a file not named the way Kiwix names them.
+         */
+        val WIKIPEDIA = Wiki("wikipedia", "en")
+
+        /** Nil for a name that does not start `<project>_<language>_`. */
+        fun of(name: String): Wiki? {
+            val parts = name.split("_")
+            if (parts.size < 3 || parts[0].isEmpty() || !parts[0].all(Char::isLetter)) return null
+            if (parts[1].isEmpty() || !parts[1].all { it.isLetter() || it == '-' }) return null
+            return Wiki(parts[0], parts[1])
+        }
+
+        /** The wiki of an [id], as the reading history keeps it: English Wikipedia for null. */
+        fun ofId(id: String?): Wiki {
+            val cut = id?.indexOf('_') ?: -1
+            return if (id == null || cut < 0) WIKIPEDIA else Wiki(id.substring(0, cut), id.substring(cut + 1))
+        }
+
+        private val NAMES = mapOf("wikipedia" to "Wikipedia", "wikivoyage" to "Wikivoyage", "wiktionary" to "Wiktionary")
+        private val KINDS = mapOf("wikipedia" to "the encyclopedia", "wikivoyage" to "the travel guide", "wiktionary" to "the dictionary")
+    }
 }
 
 /**

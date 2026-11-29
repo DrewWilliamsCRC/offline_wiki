@@ -1,7 +1,8 @@
 import Foundation
 import WikiCore
 
-/// The Wikipedia file and, if it can be used, the title index built for it.
+/// The book's file (a Wikipedia, Wikivoyage or Wiktionary) and, if it can be used, the title index
+/// built for it.
 /// Used from background queues as well as the main thread; the readers underneath allow that.
 ///
 /// The files are kept open only while the app is in front. An open file keeps its space on the
@@ -140,12 +141,15 @@ final class Library {
         return chosen
     }
 
-    /// The language of this copy, from its file's name (`wikipedia_en_...`); nil if the name says none.
-    var language: String? {
-        let parts = fileName.split(separator: "_")
-        guard parts.count >= 2, parts[0] == "wikipedia", parts[1].allSatisfy({ $0.isLetter || $0 == "-" }) else { return nil }
-        return String(parts[1])
-    }
+    /// Which wiki this is, and in which language, from its file's name (`wikivoyage_en_...`); nil
+    /// if the name does not say.
+    var wiki: Wiki? { Wiki(name: fileName) }
+
+    /// What the reader is told this is: "Wikivoyage". A file named otherwise is taken for Wikipedia.
+    var wikiName: String { wiki?.name ?? "Wikipedia" }
+
+    /// The wiki whose reading history goes with this file: one named otherwise has Wikipedia's.
+    var historyWiki: Wiki { wiki ?? .wikipedia }
 
     /// The article at `path` with redirects followed, and the other name it was asked for by, if
     /// it was one; nil if this copy lacks it. Wikipedia's addresses may start with a small letter

@@ -26,6 +26,8 @@ struct SearchView: View {
     @State private var note: String?
 
     private var trimmed: String { query.trimmingCharacters(in: .whitespaces) }
+    /// Whose history this screen lists.
+    private var wiki: Wiki { library.historyWiki }
 
     var body: some View {
         NavigationStack(path: $stack) {
@@ -37,14 +39,16 @@ struct SearchView: View {
                     Button("Random article") {
                         if let article = library.randomArticle() { stack.append(Reading(article: article)) }
                     }
-                    if !history.saved.isEmpty {
+                    let saved = history.saved(in: wiki)
+                    if !saved.isEmpty {
                         Section("Saved") {
-                            rows(history.saved, withPlace: true) { history.removeSaved(path: $0.path) }
+                            rows(saved, withPlace: true) { history.removeSaved(path: $0.path, in: wiki) }
                         }
                     }
-                    if !history.articles.isEmpty {
+                    let recent = history.articles(in: wiki)
+                    if !recent.isEmpty {
                         Section {
-                            rows(history.articles, withPlace: true) { history.forget(path: $0.path) }
+                            rows(recent, withPlace: true) { history.forget(path: $0.path, in: wiki) }
                         } header: {
                             HStack {
                                 Text("Recently read")
@@ -61,13 +65,13 @@ struct SearchView: View {
             }
             .listStyle(.plain)
             .confirmationDialog("Clear the list of recently read articles?", isPresented: $confirmingClear, titleVisibility: .visible) {
-                Button("Clear the List", role: .destructive) { history.forgetAll() }
+                Button("Clear the List", role: .destructive) { history.forgetAll(in: wiki) }
                 Button("Keep", role: .cancel) {}
             } message: {
                 Text("Saved articles stay saved, with how far each was read.")
             }
             .safeAreaInset(edge: .bottom) { age }
-            .navigationTitle("Wikipedia")
+            .navigationTitle(library.wikiName)
             .navigationDestination(for: Reading.self) { reading in
                 ArticleView(library: library, article: reading.article, position: reading.position, history: history)
             }
@@ -85,11 +89,11 @@ struct SearchView: View {
         .onAppear {
             if !started {
                 started = true
-                if history.reading, let last = history.articles.first {
-                    stack = [Reading(article: last, position: history.position(of: last.path))]
+                if history.reading, let last = history.latest(in: wiki) {
+                    stack = [Reading(article: last.article, position: last.position)]
                 }
             }
-            takeRequest() // one that came before there was a Wikipedia to show
+            takeRequest() // one that came before there was a book to show
         }
         .onChange(of: stack) { history.reading = !$0.isEmpty }
         .onChange(of: requests.pending) { _ in takeRequest() }
@@ -108,7 +112,7 @@ struct SearchView: View {
             // An article this copy lacks still opens, to the page that says so. One that has been
             // read or saved opens where the reader left it.
             let article = library.article(at: path) ?? Library.Article(title: path, path: path)
-            stack = [Reading(article: article, position: history.position(of: article.path))]
+            stack = [Reading(article: article, position: history.position(of: article.path, in: wiki))]
         case .title(let title):
             // The article with that title if there is one; otherwise the search, to choose from.
             let path = title.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: " ", with: "_")
@@ -124,7 +128,7 @@ struct SearchView: View {
             stack = []
             query = words
         case .wikipedia(let language, let path):
-            if let mine = library.language, mine != language {
+            if let mine = library.wiki, mine != Wiki(project: "wikipedia", language: language) {
                 stack = []
                 query = "https://\(language).wikipedia.org/wiki/\(path)" // the search says why it cannot open
             } else {
@@ -133,7 +137,7 @@ struct SearchView: View {
         }
     }
 
-    /// When this copy of Wikipedia was made, from its file's name: no network is needed to say so,
+    /// When this copy of the book was made, from its file's name: no network is needed to say so,
     /// and the app looks for newer ones only when asked, on the downloads screen. Past six months
     /// it says a newer copy may be out, and leads there. With more than one copy on the device it
     /// also says which this is, and leads to where another can be chosen. Nothing for a file named
@@ -145,11 +149,11 @@ struct SearchView: View {
             let which = several ? Snapshot.kind(of: snapshot.book).map { ": \($0)" } ?? "" : ""
             Group {
                 if SearchView.monthsOld(snapshot) > 6 {
-                    Button("Wikipedia as of \(snapshot.month)\(which). A newer copy may be out: see Downloads.") { downloads.showing = true }
+                    Button("\(library.wikiName) as of \(snapshot.month)\(which). A newer copy may be out: see Downloads.") { downloads.showing = true }
                 } else if several {
-                    Button("Wikipedia as of \(snapshot.month)\(which). Another copy can be chosen in Downloads.") { downloads.showing = true }
+                    Button("\(library.wikiName) as of \(snapshot.month)\(which). Another copy can be chosen in Downloads.") { downloads.showing = true }
                 } else {
-                    Text("Wikipedia as of \(snapshot.month)").foregroundStyle(.secondary)
+                    Text("\(library.wikiName) as of \(snapshot.month)").foregroundStyle(.secondary)
                 }
             }
             .font(.footnote)
@@ -171,7 +175,7 @@ struct SearchView: View {
     @ViewBuilder
     private func rows(_ articles: [Library.Article], withPlace: Bool, remove: ((Library.Article) -> Void)? = nil) -> some View {
         ForEach(articles) { article in
-            let position = withPlace ? history.position(of: article.path) : 0
+            let position = withPlace ? history.position(of: article.path, in: wiki) : 0
             NavigationLink(value: Reading(article: article, position: position)) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(article.title).font(.body.weight(.medium))
@@ -200,12 +204,15 @@ struct SearchView: View {
             return
         }
         let library = library
-        // A wikipedia.org address leads to its article, if this copy has it and is in its language.
+        // A wikipedia.org address leads to its article, if this is a Wikipedia in its language.
         if let page = Link.page(typed: text) {
             let found = await Task.detached(priority: .userInitiated) { library.article(at: page.path) }.value
             guard !Task.isCancelled else { return }
-            if let mine = library.language, mine != page.language {
-                note = "That address is for the \(Link.languageName(page.language)) Wikipedia; this copy is the \(Link.languageName(mine)) one."
+            if let mine = library.wiki, mine.project != "wikipedia" {
+                note = "That address is on Wikipedia; this is \(mine.name)."
+                results = []
+            } else if let mine = library.wiki, mine.language != page.language {
+                note = "That address is for the \(Link.languageName(page.language)) Wikipedia; this copy is the \(Link.languageName(mine.language)) one."
                 results = []
             } else {
                 note = found == nil ? "That article is not in this copy of Wikipedia." : nil

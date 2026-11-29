@@ -24,7 +24,7 @@ published by Kiwix (the `nopic` build: every article, no images, 52.7 GB). Two t
 ./wiki.sh app             # build data/app/wiki-reader-<hash>.apk
 ./wiki.sh push            # app + index + Wikipedia to the e-reader (skips what is already there)
 ./wiki.sh update          # move to Kiwix's newest snapshot end to end
-./wiki.sh publish         # let the apps download every size: indexes + catalog.json to the GitHub release
+./wiki.sh publish         # let the apps download every book: indexes + catalog.json to the GitHub release
 bash -n wiki.sh           # the only "lint" for the script
 ```
 
@@ -113,7 +113,8 @@ puts `ci/fake-mtp.sh` first on `PATH` under each libmtp tool's name, backed by a
 the e-reader, serves "Kiwix's" snapshots from a web server on this machine, and works in a scratch
 folder, so it touches neither `data/` nor the network. `publish` goes to a stand-in `gh` there,
 which keeps "GitHub's" release in a folder. `wiki.sh` reads these variables for it: `WIKI_DATA`
-(where `data/` is), `WIKI_ZIM_URL` (where snapshots are listed and fetched), `WIKI_MTP_PAUSE`
+(where `data/` is), `WIKI_ZIM_URL` (where snapshots are listed and fetched: a folder for each project,
+`wikipedia/`, `wikivoyage/`, as at Kiwix), `WIKI_MTP_PAUSE`
 (seconds between sessions, 3 on a real device), `WIKI_DOWNLOADS` (the folder that is the Mac's
 `~/Downloads`), and `WIKI_PUBLISH` and `WIKI_PUBLISH_REPO` (the books to publish, and where).
 Add a scenario there when you change `push`, `update`, `verify device`, `publish` or `mtp_query`,
@@ -157,6 +158,13 @@ Things that span files:
   a second file), article length, and capped inbound-redirect count. Redirect titles get a fraction
   of their article's rank. Random uses the rank too: it only picks articles at or above
   `TitleIndex.MIN_ARTICLE_RANK`, which the forwarding pages described below fall under.
+  Wikivoyage is ranked with Wikipedia's "top" build too, since it names places as Wikipedia does
+  ("par" then lists Paraguay and Parma before the districts of Paris); Wiktionary is not, since the
+  list would put Paris and Goofy before park and good (`cmd_index`). A category's page
+  (`Category:…`), which Wiktionary has, as does Kiwix's Ray Charles build of October 2026, is a
+  list, the longest kind of page, so it ranks 0: findable, but after every word starting the
+  same, and never Random's. The parts of a category's list (`_categories_partials_…`), which
+  Kiwix's own reader fetches with a script, are left out of the index.
 - **The app finds its data by convention**: a `*.zim` with a `<name>.zim.idx` beside it, in the
   one folder the reader gave it. On Android that is chosen once through the system's folder
   picker, which grants that folder alone, with lasting permission (`Folder.kt`): Google Play does
@@ -165,13 +173,15 @@ Things that span files:
   reached as documents, by name, and opened from file descriptors, which is why `ZimFile` and
   `TitleIndex` take a `FileChannel`. On iOS it is the app's Documents folder. Of each
   book (`<book>_<flavor>`, the name without its `_<year>-<month>.zim`) only the newest snapshot
-  counts, then the biggest of those wins (`Library.findZim`, `LibraryStore.reload`). Newest before
-  biggest, because an update can be smaller than what it replaces (Kiwix's "top" with pictures
-  went from 7.8 to 6.5 GB) and an older copy may linger beside it. On iOS a book the reader
-  opened from the downloads screen (`LibraryStore.open(book:)`, kept as `preferredBook`) comes
-  before the biggest for as long as it is there, and is forgotten when it is deleted there; the
-  search screen's last line names the copy open when there are several (`Snapshot.kind`).
-  `-preferredBook <book>` sets it for one launch, as the UI tests do. Android has no choice yet.
+  counts (`Library.findZim`, `LibraryStore.reload`). Of those, a book the reader opened from the
+  downloads screen comes first, for as long as it is there, and is forgotten when it is deleted
+  there (`Library.choose` on Android, `LibraryStore.open(book:)`, kept as `preferredBook`, on
+  iOS); then a Wikipedia before a Wikivoyage or Wiktionary (the dictionary, at 15 GB, is bigger
+  than Wikipedia's "top" build); then the biggest. Newest before biggest, because an update can be
+  smaller than what it replaces (Kiwix's "top" with pictures went from 7.8 to 6.5 GB) and an older
+  copy may linger beside it. On iOS the search screen's last line names the copy open when there
+  are several (`Snapshot.kind`), and `-preferredBook <book>` sets the choice for one launch, as
+  the UI tests do.
 - **Both apps hold the files open only while on screen** (`Library.hold` and `release`, called from
   `MainActivity.onStart`/`onStop` and from `RootView`'s scene phase). Out of sight, a read opens
   them for just that read. Otherwise a snapshot deleted over USB would keep its 53 GB and `update`
@@ -181,22 +191,33 @@ Things that span files:
   only unmapped by the garbage collector, hence the `gc()` in `onStop`.
 - **Both apps open where they were left.** The history keeps, per article, how far down it the
   reader was (0 to 1), and whether an article or the search screen was showing. Recently read
-  articles reopen at that place; search results open at the top. Android has no scripts, so it
+  articles reopen at that place; search results open at the top. **Each wiki has its own
+  history** (`Wiki`, from the file's name: `wikivoyage_en`), as Wikipedia and Wikivoyage both have
+  a "Paris": every entry is kept in one list with its wiki, none meaning English Wikipedia (all
+  that was kept before), and each screen asks for its own. On iOS a reading place is kept under
+  `History.key(wiki:path:)`, the path alone for English Wikipedia. Every size of a wiki shares its
+  history, since their paths are the same. Android has no scripts, so it
   scrolls after the page has loaded and its height has stopped changing (`ReaderScreen.settle`);
   iOS scrolls with one script call when the page finishes.
 - **When titles cannot be searched, the search screen says why** (`Library.indexProblem`): the
   index is missing, cut short, of another version, or built for another file. The wording for the
   first three comes from `TitleIndex` in each language.
-- **Both apps can download Wikipedia and its index** (Downloads.kt and DownloadScreen.kt on
-  Android; Downloads.swift and DownloadsView.swift on iOS). What they offer is `catalog.json` on
+- **Both apps can download Wikipedia, Wikivoyage and Wiktionary, each with its index**
+  (Downloads.kt and DownloadScreen.kt on Android; Downloads.swift and DownloadsView.swift on iOS),
+  under a heading for each wiki. What they offer is `catalog.json` on
   this repository's GitHub release `downloads`, written and uploaded by `./wiki.sh publish`: each
   book's index (uploaded there, since only this repository builds it) and its `.zim` (fetched
   from Kiwix's own address), each with its size and SHA-256. The address is built into three
   places that must agree: `Catalog.URL` (Kotlin), `Catalog.url` (Swift) and `PUBLISH_REPO` and
   `PUBLISH_TAG` in `wiki.sh`. The catalog is untrusted input: each app accepts only plain
-  `.zim`/`.zim.idx` file names, HTTPS addresses and 64-hex checksums.
+  `.zim`/`.zim.idx` file names, HTTPS addresses and 64-hex checksums. Wikipedia is listed under
+  `books`, and Wikivoyage and Wiktionary under `more_books`, which the apps from before them do
+  not read: those would call each one Wikipedia, and Android's could not open one beside a
+  Wikipedia. On iOS, `WIKI_CATALOG=<file>` reads a catalog from the Mac's disk instead, for
+  development and `WikisUITests`.
 
-  `publish` goes through `PUBLISH_BOOKS` (every English size) and offers Kiwix's newest snapshot
+  `publish` goes through `PUBLISH_BOOKS` (every English size of Wikipedia, then Wikivoyage with and
+  without pictures, then Wiktionary, which Kiwix publishes without only) and offers Kiwix's newest snapshot
   of each. Its index is the one built here, or else the one already on the release, or else the
   snapshot is downloaded, indexed and deleted again; a size this Mac has no room to download is
   skipped with a note. Sizes and checksums come from Kiwix, so no `.zim` has to stay here. Run it
@@ -219,7 +240,10 @@ Things that span files:
   - **Every size Kiwix publishes can be offered**, each a book of its own: all of English
     Wikipedia or its best-known articles, with pictures (`maxi`), without (`nopic`) or only the
     opening paragraphs (`mini`). The reader handles pictures: they sit in uncompressed clusters,
-    which `ZimFile` reads directly.
+    which `ZimFile` reads directly. Wikivoyage (0.3 GB, 1.1 GB with pictures) and Wiktionary
+    (15 GB; its index is 378 MB) are read as Wikipedia is, and named as what they are on screen
+    (`Library.wikiName`): the search screen's title, "Downloading Wikivoyage", Open on
+    Wiktionary. A wikipedia.org address pasted while one of them is open is answered with a note.
   - **Updates**: a book whose snapshot here is older than the catalog's offers Update. The new
     one downloads beside the old, and the old one (with its index) is deleted once the new one is
     checked and in place. If both will not fit but the new one would without the old, it offers
@@ -246,10 +270,9 @@ Things that span files:
     later, when a deletion has left nothing open). One that arrives while another is open is not
     switched to on the spot, so as not to pull the reader out of an article: the downloads
     screen offers Open, and otherwise the app moves to it the next time it comes forward, as it
-    does for files copied over, if it is the biggest and (on iOS) the reader has not chosen
-    another. On iOS the downloads screen offers Open on every book on the device but the one
-    open. On iOS the downloads sheet hangs off `RootView`, not the screen
-    beneath, which can change while it is up.
+    does for files copied over, if it comes first by the rule above. Both apps' downloads
+    screens offer Open on every book on the device but the one open. On iOS the downloads sheet
+    hangs off `RootView`, not the screen beneath, which can change while it is up.
 - **Articles are served to the WebView** from `https://wiki.offline/<zim path>` through
   `shouldInterceptRequest`, so the articles' relative links and stylesheets resolve unchanged.
   `ReaderScreen.STYLE` is injected into each article to adapt Wikipedia's CSS for e-ink.
@@ -395,13 +418,17 @@ Things to know:
 - **There are now two implementations of the index format, the search order,
   `SearchText.normalize` and `ArticleSections`.** A change to any of them in Kotlin must be mirrored
   in Swift, then checked with the commands above, or all at once with `ci/compare.sh <file.zim>`
-  (`ALLOWED_NORMALIZE_DIFFERENCES=10` for the full file, `=1` for the "top" one). On the June 2026
+  (`ALLOWED_NORMALIZE_DIFFERENCES=10` for the full file, `=1` for the "top" one, `=588` for the
+  full Wiktionary of November 2026, and none for Wikivoyage). On the June 2026
   file both return byte-identical articles and identical results for every query tried, and the
   same sections for the 549 articles compared across both files. The rules for sections are
   written out at the top of `ArticleSections.kt`; keep to them exactly, down to which entities
   are decoded.
 - `wikicheck normalize` reports ten differing titles out of 16.8 million. They are letters added to
-  Unicode after the version the indexer's JVM knows; that gap cannot be closed from Swift.
+  Unicode after the version the indexer's JVM knows; that gap cannot be closed from Swift. The
+  full Wiktionary has 588 out of 12.3 million, nearly all CJK characters of the latest extensions
+  in titles such as "Category:Chinese terms spelled with 𮯱": the JVM drops the character, so iOS
+  cannot find those titles by it.
 - The command-line tools alone cannot compile SwiftUI views: in this SDK `@State` is a macro whose
   plugin ships only with Xcode. `swift build` therefore covers WikiCore and wikicheck, not the app.
 - Apple's Compression framework has no zstd, hence the `facebook/zstd` package dependency.
@@ -418,6 +445,10 @@ Things to know:
   and back. The two are the catalog's own files cloned into the app's Documents (`cp -c`, which
   takes no room, even of the 53 GB file), as the comment at its top shows; it needs the network
   for the catalog. Remove the clones afterwards, or the `WIKI_DIR` tests see each book twice.
+- **`WikisUITests`** needs Kiwix's "top" Wikipedia, its Wikivoyage and its full Wiktionary in
+  `TEST_RUNNER_WIKI_DIR` (clones of them, `cp -c`, take no room) and skips without them. It reads
+  in each, then checks that each lists only its own history and names itself, and that the
+  downloads screen heads each wiki (with a catalog of its own, through `WIKI_CATALOG`).
 - **Four more UI tests use the network.** `testDownloadsListsWhatCanBeDownloaded` reads the published
   catalog. `NoticeUITests` (`TEST_RUNNER_DOWNLOAD=1`) downloads the 0.3 GB build with the app sent
   to the home screen, waits for the notification that it is ready, taps it, and deletes the book
@@ -465,13 +496,13 @@ Things to know:
   `https://<language>.wikipedia.org/wiki/<path>`, the language taken from the file's name and the
   path percent-encoded, "?" included. Further article actions belong in this menu: the bottom bar
   is full.
-- **Saved articles live in `History`**, beside the recent ones: `History.saved`, newest first, with
+- **Saved articles live in `History`**, beside the recent ones: `History.saved(in:)`, newest first, with
   no limit, in `Application Support/saved.json` (backed up, unlike Wikipedia: it is small and
   cannot be downloaded again). Reading places are kept for the articles in either list
   (`History.save` prunes the rest), so a saved article keeps its place after it has left the 40
   recent ones. The search screen lists Saved above Recently read; a row of either is swiped away
   (`forget`, `removeSaved`), and Clear in Recently read's header asks, then empties it
-  (`forgetAll`). The Android app has neither yet.
+  (`forgetAll`), each for the wiki open only. The Android app has neither yet.
 - **Listen** (in the article menu) reads the article aloud with `AVSpeechSynthesizer`
   (`Speaker.swift`), whose voices need no network. `WebController.readableText` collects, with one
   script call, the headings, paragraphs and list items of `.mw-parser-output` in reading order,
@@ -505,7 +536,8 @@ Things to know:
   whatever is on screen. A wikipedia.org address typed or pasted into the search field is read the
   same way (`Link.page(typed:)`) and found with `Library.article(at:)`, which follows redirects and
   also tries a capital first letter, as Wikipedia does. An address in another language than the
-  file's name gives is answered with a note, not the article of the same name. What comes in is
+  file's name gives, or while a Wikivoyage or Wiktionary is open, is answered with a note, not
+  the article of the same name: only wikipedia.org addresses are read. What comes in is
   untrusted: only a path or words are taken from it, never an address to load.
   `testOpensItsOwnAddresses` needs `XCUIApplication.open`, from iOS 16.4. `open?title=` opens the
   article with that title (spaces as underscores) or else searches for it; `random` opens a

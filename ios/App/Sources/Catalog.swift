@@ -1,11 +1,14 @@
 import Foundation
 
-/// What the app can download: each Wikipedia on offer and its title index, as `./wiki.sh publish`
-/// lists them in catalog.json on the repository's "downloads" release. Wikipedia itself comes from
-/// Kiwix; only the index and the list are kept on GitHub. The Android app reads the same file
-/// (Catalog.kt).
-struct Catalog: Codable {
-    /// A Wikipedia and its index; `files` in the order to download them, the small index first.
+/// What the app can download: each book on offer (each size of Wikipedia, Wikivoyage and Wiktionary)
+/// and its title index, as `./wiki.sh publish` lists them in catalog.json on the repository's
+/// "downloads" release. The books themselves come from Kiwix; only the indexes and the list are
+/// kept on GitHub. The Android app reads the same file (Catalog.kt).
+///
+/// Wikipedia is listed under "books" and the others under "more_books", which versions of the app
+/// from before they could be told apart do not read. This one reads both, as one list.
+struct Catalog: Decodable {
+    /// A book and its index; `files` in the order to download them, the small index first.
     struct Book: Codable, Identifiable, Equatable {
         let id: String
         let title: String
@@ -26,6 +29,18 @@ struct Catalog: Codable {
     let format: Int
     let books: [Book]
 
+    private enum CodingKeys: String, CodingKey {
+        case format, books
+        case moreBooks = "more_books"
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        format = try container.decode(Int.self, forKey: .format)
+        books = try container.decode([Book].self, forKey: .books)
+            + (container.decodeIfPresent([Book].self, forKey: .moreBooks) ?? [])
+    }
+
     /// The same address as in the Android app (Catalog.URL) and in wiki.sh (PUBLISH_REPO, PUBLISH_TAG).
     static let url = URL(string: "https://github.com/DrewWilliamsCRC/offline_wiki/releases/download/downloads/catalog.json")!
 
@@ -35,6 +50,11 @@ struct Catalog: Codable {
     }
 
     static func fetch() async throws -> Catalog {
+        // For development: a catalog on the Mac's disk in place of the published one, as the
+        // simulator can read it (see WIKI_DIR in LibraryStore).
+        if let file = ProcessInfo.processInfo.environment["WIKI_CATALOG"] {
+            return try parse(Data(contentsOf: URL(fileURLWithPath: file)))
+        }
         var request = URLRequest(url: url)
         request.cachePolicy = .reloadIgnoringLocalCacheData
         let (data, response) = try await URLSession.shared.data(for: request)
@@ -52,7 +72,7 @@ struct Catalog: Codable {
         }
         guard catalog.format == 1 else { throw Problem(message: "the list of downloads is for a newer Wiki Reader: update the app") }
         for book in catalog.books where !book.files.contains(where: { $0.name.hasSuffix(".zim") }) {
-            throw Problem(message: "the list of downloads has no Wikipedia file for \(book.title)")
+            throw Problem(message: "the list of downloads has no .zim file for \(book.title)")
         }
         for file in catalog.books.flatMap(\.files) {
             let plain = file.name.range(of: #"^[A-Za-z0-9][A-Za-z0-9_.-]*\.zim(\.idx)?$"#, options: .regularExpression) != nil
@@ -63,6 +83,62 @@ struct Catalog: Codable {
         }
         return catalog
     }
+}
+
+/// Which wiki a book is, from the start of its file's name or its id (`wikivoyage_en_all_nopic`):
+/// the project and the language. Every size of a wiki, with pictures or without, has the same
+/// articles at the same paths, so they share the reading history; another wiki keeps its own.
+/// The Android app has the same (Catalog.kt).
+struct Wiki: Equatable {
+    let project: String
+    let language: String
+
+    /// English Wikipedia: what the app read before there were others, and so the wiki of history
+    /// kept without one, and of a file not named the way Kiwix names them.
+    static let wikipedia = Wiki(project: "wikipedia", language: "en")
+
+    init(project: String, language: String) {
+        self.project = project
+        self.language = language
+    }
+
+    /// Nil for a name that does not start `<project>_<language>_`.
+    init?(name: String) {
+        let parts = name.split(separator: "_")
+        guard parts.count >= 3, parts[0].allSatisfy(\.isLetter),
+              parts[1].allSatisfy({ $0.isLetter || $0 == "-" }) else { return nil }
+        self.init(project: String(parts[0]), language: String(parts[1]))
+    }
+
+    /// The wiki of an `id`, as the reading history keeps it: English Wikipedia for nil.
+    init(id: String?) {
+        guard let id, let cut = id.firstIndex(of: "_") else {
+            self = .wikipedia
+            return
+        }
+        self.init(project: String(id[..<cut]), language: String(id[id.index(after: cut)...]))
+    }
+
+    /// "wikivoyage_en", as the reading history marks what belongs to it.
+    var id: String { "\(project)_\(language)" }
+
+    /// "Wikivoyage", for the reader.
+    var name: String {
+        Wiki.names[project] ?? project.prefix(1).uppercased() + project.dropFirst()
+    }
+
+    /// Where it is on the web, "en.wikivoyage.org"; nil for a project that is not one of
+    /// Wikimedia's. Kiwix names Simple English "en-simple", where Wikimedia's address says "simple".
+    var host: String? {
+        guard Wiki.names[project] != nil else { return nil }
+        let site = language.hasSuffix("-simple") ? "simple" : language
+        return "\(site).\(project).org"
+    }
+
+    private static let names = [
+        "wikipedia": "Wikipedia", "wikivoyage": "Wikivoyage", "wiktionary": "Wiktionary", "wikiquote": "Wikiquote",
+        "wikibooks": "Wikibooks", "wikisource": "Wikisource", "wikinews": "Wikinews", "wikiversity": "Wikiversity",
+    ]
 }
 
 /// A Kiwix file name, `<book>_<flavor>_<year>-<month>.zim`, taken apart: `book` is the size it is
