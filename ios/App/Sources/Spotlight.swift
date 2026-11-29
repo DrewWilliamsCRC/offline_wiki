@@ -34,7 +34,11 @@ enum Spotlight {
             attributes.title = article.title
             attributes.displayName = article.title
             attributes.contentDescription = "Wiki Reader"
-            return CSSearchableItem(uniqueIdentifier: article.path, domainIdentifier: domain, attributeSet: attributes)
+            let item = CSSearchableItem(uniqueIdentifier: article.path, domainIdentifier: domain, attributeSet: attributes)
+            // Spotlight drops an item after 30 days by default, which would lose a saved article
+            // whenever the app goes that long unopened. The lists decide when one leaves.
+            item.expirationDate = .distantFuture
+            return item
         }
         let wanted = Set(unique.keys)
         guard let known = indexed else {

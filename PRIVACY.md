@@ -1,6 +1,6 @@
 # Privacy policy for Wiki Reader
 
-*Last updated: 27 November 2026*
+*Last updated: 29 November 2026*
 
 Wiki Reader, for Android, iPhone and iPad, is an offline reader for Wikipedia. It collects no
 information about you.
