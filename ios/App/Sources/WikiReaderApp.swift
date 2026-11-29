@@ -35,6 +35,11 @@ struct RootView: View {
     /// The reader's theme, chosen in the article menu: the app around the article follows it.
     @AppStorage("theme") private var theme = Theme.system
 
+    private var library: Library? {
+        if case .ready(let library) = store.state { return library }
+        return nil
+    }
+
     var body: some View {
         Group {
             switch store.state {
@@ -46,12 +51,16 @@ struct RootView: View {
             }
         }
         // Files arrive, and are replaced, while the app is in the background. So it lets go of
-        // them on the way out and looks again when it comes forward.
+        // them on the way out and looks again when it comes forward. The widgets are told what was
+        // read on the way out, and get new articles to discover on the way back (`WidgetUpdates`).
         .onChange(of: scenePhase) { phase in
             switch phase {
-            case .active: store.reload()
+            case .active:
+                store.reload()
+                if let library { WidgetUpdates.appCameForward(library: library) }
             case .background:
                 history.save()
+                WidgetUpdates.appLeft(library: library, history: history)
                 store.suspend()
             default: break
             }
