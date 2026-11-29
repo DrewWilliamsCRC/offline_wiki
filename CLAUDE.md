@@ -47,6 +47,7 @@ $I search data/zim/<file>.zim <words>   # exactly what the app would list, with 
 $I random data/zim/<file>.zim [count]   # articles as the app's Random button would pick them
 $I cat data/zim/<file>.zim <Path>       # an article's bytes (follows redirects)
 $I sections data/zim/<file>.zim <Path>  # its section headings, as the app's Sections menu lists them
+$I notes data/zim/<file>.zim <Path>...  # the note each footnote mark leads to, as the Android app shows it
 $I info data/zim/<file>.zim
 ```
 
@@ -255,10 +256,23 @@ Things that span files:
 - **The Sections menu** lists what `ArticleSections.parse` finds in the article's HTML: every
   `<h2>` to `<h6>` with an `id`, which is also the anchor to scroll to. Each app reads them as it
   serves the page. The two jump differently. Android has no scripts, so it loads the page's own
-  address with `#id`: no reload, and Back returns to where the reader was, as it does after a
-  footnote link. iOS scrolls with a script call of its own, which adds nothing to back/forward.
+  address with `#id`: no reload, and Back returns to where the reader was, as it does after any
+  link within the page. iOS scrolls with a script call of its own, which adds nothing to back/forward.
   Both stylesheets set the headings' `scroll-margin-top`, which Wikipedia's skin puts at 75px for
   a sticky header that is not there.
+- **A tap on a footnote mark shows its note** over the article, in both apps. Android has no
+  scripts, so `ReaderScreen.withNotes` rewrites each `href="#cite_note-…"` it serves to
+  `wikinote:cite_note-…`, which reaches `shouldOverrideUrlLoading` (a link within the page might
+  only scroll), and `ArticleNotes.find` in `core` takes the note from the article's HTML: the
+  `reference-text` after the element with that id, without the back-links (^), `<style>` or
+  `<link>`. Older builds write `class="reference-text"`; newer ones (the Ray Charles file)
+  `class="mw-reference-text reference-text"`, and number their marks apart from the ids. In the
+  note, a link to another note replaces it, others open as the article's do, and a note that
+  cannot be found is jumped to as before. Back closes it, and the page keys page through it.
+  `indexer notes` lists the note behind every mark of an article: none missing in about 5,000
+  notes from 130 articles of the June 2026 file and the Ray Charles one. Only Android uses
+  `ArticleNotes`; iOS reads the note from the page with a script (`NoteView`), so there is no
+  Swift copy to keep in step.
 - Wikipedia contains over a million tiny HTML pages that only forward to a section of another
   article (a meta refresh). They are HTML entries, not ZIM redirects, so the index lists them as
   low-ranked articles and the reader passes through them.
@@ -471,7 +485,8 @@ Things to know:
   `preventDefault` and posts the note's id (`NoteTaps`): WebKit scrolls to a fragment in the same
   page even when `decidePolicyFor` cancels the navigation (found in the iOS 26.2 simulator). The
   note's text and links are read with `callAsyncJavaScript` from `.reference-text`, without its
-  back-link (^) or styles; if that fails, the page jumps as before. Android still jumps.
+  back-link (^) or styles; if that fails, the page jumps as before. Android shows notes too, from
+  the HTML (see the footnote note under Architecture).
 - **A long press on a link** (`WebController`'s `WKUIDelegate` extension) previews the article
   it leads to: its title and opening paragraph (`ArticleServer.summary`: the first `<p>` with
   real text, footnote marks, styles and the ⓘ of sound files left out, a forwarding page followed
