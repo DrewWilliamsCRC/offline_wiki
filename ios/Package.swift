@@ -14,7 +14,7 @@ let package = Package(
     ],
     dependencies: [
         // ZIM clusters are zstd-compressed and Apple's Compression framework has no zstd.
-        .package(url: "https://github.com/facebook/zstd", exact: "1.5.7"),
+        .package(url: "https://github.com/facebook/zstd", exact: "1.6.0"),
     ],
     targets: [
         .target(name: "WikiCore", dependencies: [.product(name: "libzstd", package: "zstd")]),
