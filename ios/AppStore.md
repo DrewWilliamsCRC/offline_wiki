@@ -71,6 +71,12 @@ or affiliated with the Wikimedia Foundation or Kiwix. It has no ads, accounts or
 - **Sign-in required:** no.
 - **Contact:** the owner's name, phone and email, entered on the website (not kept here: this
   repository is public).
+- **Submissions:** 1.0 (build 9, then build 10) waited nine days in "Waiting for Review" without
+  being picked up, and was withdrawn on 2026-12-07. The App Store version, never released, was
+  renamed 1.1 and submitted the same day with build 11, so the first release is 1.1. The notes
+  below are 1.1's: they also tell the reviewer how to hear Listen in the background (the audio
+  background mode, which App Review checks under guideline 2.5.4) and why Nearby's location
+  prompt may not appear.
 - **Notes:**
 
   Wiki Reader reads Wikipedia from a file on the device. It needs no account, and uses the
@@ -80,12 +86,21 @@ or affiliated with the Wikimedia Foundation or Kiwix. It has no ads, accounts or
   "Download" beside "Best-known articles, introductions only" (0.3 GB, Wi-Fi only). When the
   file has arrived and been checked, the app opens it by itself. Then type in the search field
   (for example "moon") and open an article. In an article, the list button at the bottom opens
-  the Sections menu, and the "…" menu at the top has Save, Find in Article, Share and Open on
-  Wikipedia.
+  the Sections menu, and the "…" menu at the top has Save, Find in Article, Share, Open on
+  Wikipedia and Listen.
 
-  The downloads come from this project's GitHub release (the list of sizes and the search
-  indexes) and from download.kiwix.org (Wikipedia itself). The content is Wikipedia's, licensed
-  CC BY-SA 4.0; the app is not affiliated with the Wikimedia Foundation or Kiwix.
+  Background audio: Listen (in the "…" menu of an article) reads the article aloud with the
+  system's speech voices. Lock the screen or leave the app and it carries on reading, with play
+  and pause on the Lock Screen. That is what the audio background mode is for.
+
+  Location: Nearby lists the articles about places around the reader. It appears on the search
+  screen only for a book that comes with a list of places, which none of the downloads offered
+  yet do. When it does, the location is used on the device only and never sent anywhere.
+
+  The downloads come from this project's GitHub release (the list of books and the search
+  indexes) and from download.kiwix.org (Wikipedia, Wikivoyage and Wiktionary themselves). The
+  content is from Wikipedia and its sister projects, licensed CC BY-SA 4.0; the app is not
+  affiliated with the Wikimedia Foundation or Kiwix.
 
 ## Age rating
 
