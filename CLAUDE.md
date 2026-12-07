@@ -390,16 +390,22 @@ copies the one the owner's Lighthouse Mobile app uses, on the same team.
 - **An API key cannot create the App Store Connect record.** It is made once on the website (Apps,
   +, New App), choosing the bundle ID from the list; until then an upload is refused. Testers are added there too: TestFlight, an
   internal group with access to every build, and its members, each already a user of the team.
-- **The widget's bundle id and the App Group need provisioning** on the developer account. The
-  upload script signs automatically with `-allowProvisioningUpdates`, so its first run after the
-  widget came in registers them; that changes the owner's account, so ask first. Simulator builds
-  need neither.
+- **An App Group is set up by hand** on developer.apple.com. Signing with the API key
+  (`-allowProvisioningUpdates`) creates a new App ID (the widget's) and turns on its App Groups
+  capability, but cannot register the group or assign it, and the archive then fails with
+  "Provisioning profile … doesn't match the entitlements file's value for the
+  com.apple.security.application-groups entitlement". So `group.dev.offlinewiki.reader` was
+  registered there (Certificates, Identifiers & Profiles, Identifiers, App Groups) and assigned
+  to both `dev.offlinewiki.reader` and `dev.offlinewiki.reader.widget`, on 2026-11-29, before 1.1
+  could upload. A new capability of that kind, such as an iCloud container, needs the same. It
+  changes the owner's account, so ask first. Simulator builds need none of it.
 - **A build stops opening 90 days after its upload.** Upload a new one before then, even with no
   change.
 - **The App Store listing** (texts, age rating answers, review notes, and how its screenshots are
   taken) is `ios/AppStore.md`, with the screenshots in `ios/AppStore/screenshots/`. A build can be
   chosen for an App Store version only if its `MARKETING_VERSION` equals that version's number
-  (1.0 for the first), and only if it was not uploaded as internal only: the export options leave
+  (the first release is 1.1: see `ios/AppStore.md` for why 1.0 was withdrawn and the version
+  renamed), and only if it was not uploaded as internal only: the export options leave
   out `testFlightInternalTestingOnly`, which builds 4 to 7 had. App Store Connect shows the app's
   icon only once a build is chosen for the version; until then the Apps page shows a placeholder.
 - **The icon** is a row of encyclopedia volumes, drawn by `ios/scripts/draw-icon.swift` into
