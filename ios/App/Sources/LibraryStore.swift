@@ -331,9 +331,9 @@ final class History: ObservableObject {
         UserDefaults.standard.set(positions, forKey: History.positionsKey)
     }
 
-    /// What Spotlight shows: the articles of both lists, of every wiki. (An article chosen there
-    /// opens in the book that is open, whichever wiki it was read in.)
-    private var spotlit: [Library.Article] { (kept + recent).map(\.article) }
+    /// What Spotlight shows: the articles of both lists, of every wiki, each with its wiki. (One
+    /// chosen there opens in a book of that wiki: see `RootView`.)
+    private var spotlit: [(article: Library.Article, wiki: Wiki)] { (kept + recent).map { ($0.article, Wiki(id: $0.wiki)) } }
 
     private func storeRecent() {
         if let data = try? JSONEncoder().encode(recent) { UserDefaults.standard.set(data, forKey: History.key) }

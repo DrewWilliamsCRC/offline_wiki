@@ -54,7 +54,7 @@ struct ArticleView: View {
                             }
                         }
                         if supportsMultipleWindows, let article = web.article {
-                            Button { openWindow(value: article.path) } label: { Label("Open in New Window", systemImage: "rectangle.badge.plus") }
+                            Button { openWindow(value: library.historyWiki.qualified(article.path)) } label: { Label("Open in New Window", systemImage: "rectangle.badge.plus") }
                         }
                         if let address = web.onlineAddress, let article = web.article {
                             ShareLink(item: address, subject: Text(article.title)) { Label("Share", systemImage: "square.and.arrow.up") }
