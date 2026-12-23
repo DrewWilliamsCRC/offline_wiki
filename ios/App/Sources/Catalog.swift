@@ -96,7 +96,7 @@ struct Catalog: Decodable {
         guard let catalog = try? JSONDecoder().decode(Catalog.self, from: data) else {
             throw Problem(message: "the list of downloads could not be read")
         }
-        guard catalog.format == 1 else { throw Problem(message: "the list of downloads is for a newer Wiki Reader: update the app") }
+        guard catalog.format == 1 else { throw Problem(message: "the list of downloads is for a newer version of this app: update it") }
         for book in catalog.books where !book.files.contains(where: { $0.name.hasSuffix(".zim") }) {
             throw Problem(message: "the list of downloads has no .zim file for \(book.title)")
         }

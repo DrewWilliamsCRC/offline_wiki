@@ -62,7 +62,7 @@ final class WidgetUITests: XCTestCase {
         shot("widget-no-wikipedia")
     }
 
-    /// Adds Wiki Reader's widget called `name` to the Home Screen, in its first size.
+    /// Adds Offgrid's widget called `name` to the Home Screen, in its first size.
     private func addWidget(named name: String) {
         // Holding an icon offers to edit the Home Screen; its Edit menu has Add Widget.
         XCTAssertTrue(springboard.icons.firstMatch.waitForExistence(timeout: 10))
@@ -83,15 +83,15 @@ final class WidgetUITests: XCTestCase {
         XCTAssertTrue(search.waitForExistence(timeout: 10), "no widget gallery")
         search.tap()
         if search.buttons["Clear text"].exists { search.buttons["Clear text"].tap() } // what was typed last time
-        search.typeText("Wiki Reader")
+        search.typeText("Offgrid")
         // The result, not the field's own text: the gallery's rows are cells or buttons.
         let row = springboard.descendants(matching: .any).matching(NSPredicate(
-            format: "label == 'Wiki Reader' AND (elementType == %d OR elementType == %d)",
+            format: "label == 'Offgrid' AND (elementType == %d OR elementType == %d)",
             XCUIElement.ElementType.cell.rawValue, XCUIElement.ElementType.button.rawValue)).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 10), "the gallery does not list Wiki Reader")
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "the gallery does not list Offgrid")
         row.tap()
         XCTAssertTrue(springboard.staticTexts["Reading"].waitForExistence(timeout: 10)
-                      || springboard.staticTexts["Discover"].exists, "the gallery did not open Wiki Reader's widgets")
+                      || springboard.staticTexts["Discover"].exists, "the gallery did not open Offgrid's widgets")
         // The app's widgets come as pages, one per size of each; the title names the widget.
         for _ in 0..<8 where !springboard.staticTexts[name].exists {
             springboard.swipeLeft()

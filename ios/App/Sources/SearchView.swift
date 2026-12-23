@@ -105,7 +105,9 @@ struct SearchView: View {
                 Text("Saved articles stay saved, with how far each was read.")
             }
             .safeAreaInset(edge: .bottom) { age }
-            .navigationTitle(library.wikiName)
+            // The app's name, not the wiki's: "Wikipedia" up here reads as what the app is called,
+            // which App Review refuses (guideline 4.1(c)). The last line names the wiki (`age`).
+            .navigationTitle("Offgrid Encyclopedia")
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search titles")
             .autocorrectionDisabled()
             .textInputAutocapitalization(.never)

@@ -109,13 +109,13 @@ struct SetupView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("Wiki Reader").font(.largeTitle.bold())
+                Text("Offgrid Encyclopedia").font(.largeTitle.bold())
                 Text(reason)
                 Text("Download Wikipedia here, over Wi-Fi. It comes in several sizes, from under 1 GB to over 50 GB.")
                 Button("Download Wikipedia…") { downloads.showing = true }
                     .buttonStyle(.borderedProminent)
                 Text("Or copy two files into this app's folder: the Wikipedia file (ending in .zim) and its index (ending in .zim.idx).")
-                Text("From a Mac: connect this device, select it in the Finder, open the Files tab and drag both files onto Wiki Reader.")
+                Text("From a Mac: connect this device, select it in the Finder, open the Files tab and drag both files onto Offgrid.")
                 Text("They can also stay on an external drive. Connect it and choose the folder that holds them.")
                 Button("Choose a folder…") { choosingFolder = true }
                     .buttonStyle(.bordered)

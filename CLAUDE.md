@@ -269,8 +269,9 @@ Things that span files:
     opening paragraphs (`mini`). The reader handles pictures: they sit in uncompressed clusters,
     which `ZimFile` reads directly. Wikivoyage (0.3 GB, 1.1 GB with pictures) and Wiktionary
     (15 GB; its index is 378 MB) are read as Wikipedia is, and named as what they are on screen
-    (`Library.wikiName`): the search screen's title, "Downloading Wikivoyage", Open on
-    Wiktionary. A wikipedia.org address pasted while one of them is open is answered with a note.
+    (`Library.wikiName`): the search screen's title (on iOS its last line, as the title there is
+    the app's name), "Downloading Wikivoyage", Open on Wiktionary. A wikipedia.org address pasted
+    while one of them is open is answered with a note.
   - **Updates**: a book whose snapshot here is older than the catalog's offers Update. The new
     one downloads beside the old, and the old one (with its index) is deleted once the new one is
     checked and in place. If both will not fit but the new one would without the old, it offers
@@ -334,7 +335,13 @@ indexes in `X`), has **no** title pointer list (`titlePtrPos` is all ones; only
 
 ## iOS (ios/)
 
-An iPhone/iPad version that reads the same `.zim` and `.zim.idx` files.
+An iPhone/iPad version that reads the same `.zim` and `.zim.idx` files. **It is called Offgrid
+Encyclopedia**, and `Offgrid` under its icon, where the full name does not fit. It was Wiki Reader
+until Apple rejected 1.1 (build 11) in December 2026 for using Wikipedia's brand in its name
+(guideline 4.1(c)). So no name a person sees may hold "Wiki": not the app's, a screen's title, a
+widget's, a Shortcuts action's or a keyword. Saying that the content is Wikipedia's is fine. The
+bundle ID, the App Group, `wikireader://` and the Xcode targets keep the old name, as changing the
+first three would break installed copies. The Android app is still Wiki Reader.
 
 - `ios/Package.swift` defines **WikiCore**, a Swift port of `reader/core` (`ZimFile`, `TitleIndex`,
   `SearchText`), and **wikicheck**, a command-line tool for comparing it with the Kotlin code.
@@ -353,7 +360,7 @@ iPad can be inspected and installed to from the Mac, over USB or Wi-Fi:
 ```sh
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 xcrun devicectl list devices                         # paired devices, their ids, whether reachable
-xcrun devicectl device info apps --device <id>       # is Wiki Reader installed, and which version
+xcrun devicectl device info apps --device <id>       # is the app installed, and which version
 xcrun devicectl device info files --device <id> --domain-type appDataContainer \
   --domain-identifier dev.offlinewiki.reader --subdirectory Documents     # its .zim and .zim.idx
 
@@ -610,8 +617,8 @@ Things to know:
   random article.
 - **Shortcuts, Siri and Spotlight** reach the app through the same `Requests` (`Requests.shared`,
   which the app's `@StateObject` is). `Intents.swift` holds the App Intents (Open Article, Search,
-  Random, Open Wikipedia Address), each `openAppWhenRun`, and the `AppShortcutsProvider` phrases;
-  Open Wikipedia Address in a share-sheet shortcut is #39's way in from Safari. `Spotlight.swift`
+  Random, Open Article Address), each `openAppWhenRun`, and the `AppShortcutsProvider` phrases;
+  Open Article Address in a share-sheet shortcut is #39's way in from Safari. `Spotlight.swift`
   keeps the device's index to the articles in Recently read and Saved (`History` calls it when
   either list is stored, a two-second debounce; the first update of a run clears the domain), each
   item's identifier its wiki and path (`Wiki.qualified`: Wikipedia and Wikivoyage can each have a

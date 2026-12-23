@@ -1,21 +1,21 @@
 import AppIntents
 import Foundation
 
-// What Shortcuts, Siri and the Action button can ask of Wiki Reader. Each one opens the app and
+// What Shortcuts, Siri and the Action button can ask of Offgrid Encyclopedia. Each one opens the app and
 // hands its request to the search screen, as the app's own wikireader:// addresses do (Link), so
 // that it is shown in place of whatever was on screen, or as soon as a Wikipedia is open.
 
 /// Opens the article with a title, or the search for it when no article has that title exactly.
 struct OpenArticleIntent: AppIntent {
     static var title: LocalizedStringResource = "Open Article"
-    static var description = IntentDescription("Opens the article with this title in Wiki Reader, or searches for it.")
+    static var description = IntentDescription("Opens the article with this title in Offgrid, or searches for it.")
     static var openAppWhenRun = true
 
     @Parameter(title: "Title")
     var title: String
 
     static var parameterSummary: some ParameterSummary {
-        Summary("Open \(\.$title) in Wiki Reader")
+        Summary("Open \(\.$title) in Offgrid")
     }
 
     @MainActor
@@ -27,15 +27,15 @@ struct OpenArticleIntent: AppIntent {
 
 /// Searches the titles, as typing in the search field does.
 struct SearchArticlesIntent: AppIntent {
-    static var title: LocalizedStringResource = "Search Wiki Reader"
-    static var description = IntentDescription("Searches the titles of the articles in Wiki Reader.")
+    static var title: LocalizedStringResource = "Search Offgrid"
+    static var description = IntentDescription("Searches the titles of the articles in Offgrid.")
     static var openAppWhenRun = true
 
     @Parameter(title: "Words")
     var words: String
 
     static var parameterSummary: some ParameterSummary {
-        Summary("Search Wiki Reader for \(\.$words)")
+        Summary("Search Offgrid for \(\.$words)")
     }
 
     @MainActor
@@ -48,7 +48,7 @@ struct SearchArticlesIntent: AppIntent {
 /// Opens a random article, as the button on the search screen does.
 struct RandomArticleIntent: AppIntent {
     static var title: LocalizedStringResource = "Open a Random Article"
-    static var description = IntentDescription("Opens a random article in Wiki Reader.")
+    static var description = IntentDescription("Opens a random article in Offgrid.")
     static var openAppWhenRun = true
 
     @MainActor
@@ -59,17 +59,17 @@ struct RandomArticleIntent: AppIntent {
 }
 
 /// Opens the article a wikipedia.org address leads to. With a shortcut shown in the share sheet,
-/// this is how a page in Safari is opened in Wiki Reader.
+/// this is how a page in Safari is opened in Offgrid.
 struct OpenWikipediaAddressIntent: AppIntent {
-    static var title: LocalizedStringResource = "Open Wikipedia Address"
-    static var description = IntentDescription("Opens the article at a wikipedia.org address in Wiki Reader, without the network.")
+    static var title: LocalizedStringResource = "Open Article Address"
+    static var description = IntentDescription("Opens the article at a wikipedia.org address in Offgrid, without the network.")
     static var openAppWhenRun = true
 
     @Parameter(title: "Address")
     var address: URL
 
     static var parameterSummary: some ParameterSummary {
-        Summary("Open \(\.$address) in Wiki Reader")
+        Summary("Open \(\.$address) in Offgrid")
     }
 
     struct NotWikipedia: Error, CustomLocalizedStringResourceConvertible {

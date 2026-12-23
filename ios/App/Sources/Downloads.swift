@@ -362,7 +362,7 @@ final class Downloads: NSObject, ObservableObject {
     /// this returns, or iOS ends the app; `tell` has handed iOS the notice by then.
     private func outOfTime() {
         // Not "ready": it is not, until its checksum has matched.
-        if !checking.isEmpty { tell("Downloaded. Open Wiki Reader to finish checking it.", showDownloads: true) }
+        if !checking.isEmpty { tell("Downloaded. Open Offgrid to finish checking it.", showDownloads: true) }
         letGo()
     }
 

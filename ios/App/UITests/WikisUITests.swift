@@ -58,6 +58,11 @@ final class WikisUITests: XCTestCase {
 
     private func listed(_ title: String) -> Bool { app.listRow(title).waitForExistence(timeout: 3) }
 
+    /// Whether the search screen's last line names this wiki as the one open. (Its title is the app's.)
+    private func names(_ wiki: String) -> Bool {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "\(wiki) as of ")).firstMatch.waitForExistence(timeout: 10)
+    }
+
     private func shot(_ name: String) {
         let image = XCUIScreen.main.screenshot()
         let attachment = XCTAttachment(screenshot: image)
@@ -74,15 +79,13 @@ final class WikisUITests: XCTestCase {
     func testEachWikiKeepsItsOwnHistory() throws {
         try needs(["wikipedia_en_top_nopic_", "wikivoyage_en_all_nopic_", "wiktionary_en_all_nopic_"])
         launch(nil)
-        XCTAssertTrue(app.navigationBars["Wikipedia"].exists, "Wikipedia did not open first, though Wiktionary is bigger")
+        XCTAssertTrue(names("Wikipedia"), "Wikipedia did not open first, though Wiktionary is bigger")
         open(typing: "photosynth", choosing: "Photosynthesis")
         backToLists()
         XCTAssertTrue(listed("Photosynthesis"))
 
         launch("wikivoyage_en_all_nopic")
-        XCTAssertTrue(app.navigationBars["Wikivoyage"].exists, "the search screen does not say Wikivoyage")
-        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Wikivoyage as of '")).firstMatch.exists,
-                      "the last line does not say Wikivoyage")
+        XCTAssertTrue(names("Wikivoyage"), "the search screen does not say Wikivoyage")
         XCTAssertFalse(listed("Photosynthesis"), "Wikivoyage lists what was read in Wikipedia")
         open(typing: "italian phr", choosing: "Italian phrasebook")
         backToLists()
@@ -102,7 +105,7 @@ final class WikisUITests: XCTestCase {
         shot("wikis-2-wikivoyage-lists")
 
         launch("wiktionary_en_all_nopic")
-        XCTAssertTrue(app.navigationBars["Wiktionary"].exists, "the search screen does not say Wiktionary")
+        XCTAssertTrue(names("Wiktionary"), "the search screen does not say Wiktionary")
         XCTAssertFalse(listed("Paris"), "Wiktionary lists what was read in Wikivoyage")
         open(typing: "serendip", choosing: "serendipity")
         shot("wikis-3-wiktionary-article")
@@ -112,7 +115,7 @@ final class WikisUITests: XCTestCase {
         // Back in Wikipedia, its own history is there, and the others' are not. Its own Paris is
         // not saved because Wikivoyage's is.
         launch("wikipedia_en_top_nopic")
-        XCTAssertTrue(app.navigationBars["Wikipedia"].exists)
+        XCTAssertTrue(names("Wikipedia"))
         XCTAssertTrue(listed("Photosynthesis"), "Wikipedia lost what was read in it")
         XCTAssertFalse(listed("serendipity"), "Wikipedia lists what was read in Wiktionary")
         XCTAssertFalse(listed("Italian phrasebook"), "Wikipedia lists what was read in Wikivoyage")
@@ -144,23 +147,24 @@ final class WikisUITests: XCTestCase {
         app.open(URL(string: "wikireader://article/Paris?wiki=wikivoyage_en")!)
         XCTAssertTrue(app.navigationBars["Paris"].waitForExistence(timeout: 20), "the link did not open")
         backToLists()
-        XCTAssertTrue(app.navigationBars["Wikivoyage"].waitForExistence(timeout: 10), "Wikivoyage was not opened for its article")
+        XCTAssertTrue(names("Wikivoyage"), "Wikivoyage was not opened for its article")
 
         app.open(URL(string: "wikireader://article/Photosynthesis?wiki=wikipedia_en")!)
         XCTAssertTrue(app.navigationBars["Photosynthesis"].waitForExistence(timeout: 20), "the link did not open")
         backToLists()
-        XCTAssertTrue(app.navigationBars["Wikipedia"].waitForExistence(timeout: 10), "Wikipedia was not opened for its article")
+        XCTAssertTrue(names("Wikipedia"), "Wikipedia was not opened for its article")
 
-        // Wikivoyage's Paris, read above, from Spotlight while Wikipedia is open.
+        // Wikivoyage's Paris, read above, from Spotlight while Wikipedia is open. (Wikipedia's own
+        // may be there too, from another test.)
         sleep(3) // Spotlight is told of the articles read a moment after
-        let result = spotlightResult(typing: "Paris", matching: NSPredicate(format: "label BEGINSWITH 'Paris' AND label CONTAINS 'Wiki Reader'"))
-        XCTAssertTrue(result.exists, "the search found no Paris from Wiki Reader")
+        let result = spotlightResult(typing: "Paris", matching: NSPredicate(format: "label BEGINSWITH 'Paris' AND label CONTAINS 'Wikivoyage, in Offgrid Encyclopedia'"))
+        XCTAssertTrue(result.exists, "the search found no Paris from Offgrid Encyclopedia")
         shot("wikis-5-spotlight")
         result.tap()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 20), "the app did not open")
         XCTAssertTrue(app.navigationBars["Paris"].waitForExistence(timeout: 20), "Spotlight's article did not open")
         backToLists()
-        XCTAssertTrue(app.navigationBars["Wikivoyage"].waitForExistence(timeout: 10), "Spotlight's Paris opened in Wikipedia")
+        XCTAssertTrue(names("Wikivoyage"), "Spotlight's Paris opened in Wikipedia")
 
         // Wiktionary is not here.
         app.open(URL(string: "wikireader://article/serendipity?wiki=wiktionary_en")!)

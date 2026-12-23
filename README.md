@@ -10,14 +10,15 @@ Wi-Fi. The pieces:
   reads the `.zim` file directly and searches titles through its own compact index, so results
   appear as you type. Kiwix's own app works with the same file, but its title search is slow on a
   low-power device (see [Using Kiwix instead](#using-kiwix-instead)).
-- **Wiki Reader for iOS:** the same reader for iPhone and iPad, in [ios/](ios/). It uses the same
-  two files and gives the same search results (see [iPhone and iPad (iOS)](#iphone-and-ipad-ios)).
+- **Offgrid Encyclopedia for iOS:** the same reader for iPhone and iPad, in [ios/](ios/), called
+  `Offgrid` under its icon (and Wiki Reader before December 2026). It uses the same two files and
+  gives the same search results (see [iPhone and iPad (iOS)](#iphone-and-ipad-ios)).
 - **`./wiki.sh`:** a script for the Mac that downloads and verifies the file, builds the index and
   the Android app, and copies everything to the e-reader over USB. It also publishes the index for
   the apps to download. `./wiki.sh help` lists its commands. The iOS app is built and installed
   with Xcode's tools.
 
-What Wiki Reader does on both:
+What the app does on both:
 
 - Finds articles by title as you type, well-known ones first, and can open an article at random.
 - Opens where you left it: on the article you were reading, at the same place. The list of what
@@ -279,9 +280,9 @@ Wikipedia address spells it, such as `Capital_city`), `wikireader://search?q=<wo
 `wikireader://open?url=<a wikipedia.org address>`, as well as `wikireader://open?title=<title>` and
 `wikireader://random`. The articles you read or saved can be found from the Home Screen's search
 (Spotlight), and open where you left them. In the Shortcuts app, and to Siri, it offers Open
-Article, Search Wiki Reader, Open a Random Article and Open Wikipedia Address; a shortcut that shows
-in the share sheet and runs Open Wikipedia Address on what it is given opens a page from Safari in
-Wiki Reader. Like the Android app, it opens where you left it. Two widgets go on the Home Screen or
+Article, Search Offgrid, Open a Random Article and Open Article Address; a shortcut that shows
+in the share sheet and runs Open Article Address on what it is given opens a page from Safari in
+the app. Like the Android app, it opens where you left it. Two widgets go on the Home Screen or
 the Lock Screen: **Reading** shows the article you read last and how far along you are, and
 **Discover** a well-known article, a different one each hour; a tap opens the article. Wikipedia and
 its index are kept out of iCloud and computer backups: they would use tens of gigabytes there, and
@@ -299,7 +300,7 @@ and need Xcode and XcodeGen.
 [ios/scripts/testflight-upload.sh](ios/scripts/testflight-upload.sh) for internal testing:
 the testers are people on the owner's App Store Connect team, who get an email invitation. Install
 **TestFlight** from the App Store, open the invitation and tap **Install**, and turn on Automatic
-Updates for Wiki Reader there. Then open Wiki Reader and download Wikipedia in the app (see
+Updates for Offgrid there. Then open Offgrid and download Wikipedia in the app (see
 [Downloading in the app](#downloading-in-the-app)). A TestFlight build stops opening 90 days after
 it was uploaded. It and a build installed from Xcode replace each other, and either way the app
 keeps its files.
@@ -325,7 +326,7 @@ again; a paid developer account makes that a year. Installing again keeps the ap
 The app needs the Wikipedia `.zim` and its `.zim.idx` (about 54 GB together), the same two files
 `./wiki.sh fetch` and `./wiki.sh index` produce. The simplest way is to let the app download them
 (see [Downloading in the app](#downloading-in-the-app)). From a Mac it is quicker: connect the
-device, select it in the Finder, open the Files tab and drag both onto Wiki Reader. They can also
+device, select it in the Finder, open the Files tab and drag both onto Offgrid. They can also
 stay on an external drive; the app asks for the folder.
 
 To move to a newer snapshot, delete the old two files there and drag the new two in. The app lets

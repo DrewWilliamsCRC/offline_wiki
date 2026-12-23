@@ -47,7 +47,7 @@ enum Spotlight {
             attributes.title = entry.article.title
             attributes.displayName = entry.article.title
             // Which wiki, where it is not Wikipedia: a Paris read in each would look the same.
-            attributes.contentDescription = entry.wiki == .wikipedia ? "Wiki Reader" : "\(entry.wiki.name), in Wiki Reader"
+            attributes.contentDescription = entry.wiki == .wikipedia ? "Offgrid Encyclopedia" : "\(entry.wiki.name), in Offgrid Encyclopedia"
             let item = CSSearchableItem(uniqueIdentifier: id, domainIdentifier: domain, attributeSet: attributes)
             // Spotlight drops an item after 30 days by default, which would lose a saved article
             // whenever the app goes that long unopened. The lists decide when one leaves.

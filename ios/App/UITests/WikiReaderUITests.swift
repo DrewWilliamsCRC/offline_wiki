@@ -507,9 +507,9 @@ final class WikiReaderUITests: XCTestCase {
         _ = openArticle(typing: "photosyn", choosing: "Photosynthesis")
         sleep(5) // the device's index is brought in step a moment after the lists change
         backToSearch()
-        // Wiki Reader's own result, not Safari's history or a web suggestion of the same name.
-        let result = spotlightResult(typing: "Photosynthesis", matching: NSPredicate(format: "label == %@", "Photosynthesis, Wiki Reader"))
-        XCTAssertTrue(result.exists, "the search found no article from Wiki Reader")
+        // Offgrid Encyclopedia's own result, not Safari's history or a web suggestion of the same name.
+        let result = spotlightResult(typing: "Photosynthesis", matching: NSPredicate(format: "label == %@", "Photosynthesis, Offgrid Encyclopedia"))
+        XCTAssertTrue(result.exists, "the search found no article from Offgrid Encyclopedia")
         shot("27-spotlight")
         result.tap()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 20), "the app did not open")
@@ -670,8 +670,8 @@ final class WikiReaderUITests: XCTestCase {
         bringBackArticleWindow()
         sleep(3) // for Spotlight, which is told of the articles read a moment after
 
-        let result = spotlightResult(typing: "Oxygen", matching: NSPredicate(format: "label == %@", "Oxygen, Wiki Reader"))
-        XCTAssertTrue(result.exists, "the search found no article from Wiki Reader")
+        let result = spotlightResult(typing: "Oxygen", matching: NSPredicate(format: "label == %@", "Oxygen, Offgrid Encyclopedia"))
+        XCTAssertTrue(result.exists, "the search found no article from Offgrid Encyclopedia")
         result.tap()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 20), "the app did not open")
         let oxygen = app.navigationBars["Oxygen"].waitForExistence(timeout: 20)

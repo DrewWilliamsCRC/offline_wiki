@@ -1,9 +1,10 @@
-# Privacy policy for Wiki Reader
+# Privacy policy for Offgrid Encyclopedia
 
-*Last updated: 29 November 2026*
+*Last updated: 23 December 2026*
 
-Wiki Reader, for Android, iPhone and iPad, is an offline reader for Wikipedia. It collects no
-information about you.
+Offgrid Encyclopedia, for iPhone and iPad, is an offline reader for Wikipedia. The Android app, called
+Wiki Reader, is covered by this policy too. Neither collects any information about you, and neither is
+made by or affiliated with the Wikimedia Foundation or Kiwix.
 
 - **No accounts, analytics, advertising or tracking.** The app has none of these, and contains no
   third-party code that does.
