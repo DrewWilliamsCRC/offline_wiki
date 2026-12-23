@@ -1,7 +1,7 @@
 import SwiftUI
 import WidgetKit
 
-/// Wiki Reader's widgets, for the Home Screen and the Lock Screen. They show what the app wrote
+/// Offgrid Encyclopedia's widgets, for the Home Screen and the Lock Screen. They show what the app wrote
 /// down for them (`WidgetFeed`), and a tap opens the article in the app through its own address.
 @main
 struct WikiReaderWidgets: WidgetBundle {
@@ -150,9 +150,9 @@ struct ArticleWidgetView: View {
     /// Why there is nothing to show, in a few words.
     @ViewBuilder private var message: some View {
         let text: String = switch entry.empty {
-        case .noFeed: "Open Wiki Reader to fill this in."
-        case .noWikipedia: "No Wikipedia on this device yet. Download it in Wiki Reader."
-        case .nothingYet: kind == .reading ? "The article you read last will show here." : "Open Wiki Reader to choose articles."
+        case .noFeed: "Open Offgrid to fill this in."
+        case .noWikipedia: "No Wikipedia on this device yet. Download it in Offgrid."
+        case .nothingYet: kind == .reading ? "The article you read last will show here." : "Open Offgrid to choose articles."
         }
         switch family {
         case .accessoryCircular:

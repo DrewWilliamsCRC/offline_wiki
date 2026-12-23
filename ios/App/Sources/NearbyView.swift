@@ -18,7 +18,7 @@ struct NearbyView: View {
             case .finding:
                 Text("Finding where you are…").foregroundStyle(.secondary)
             case .refused:
-                Text("Wiki Reader may not use your location. To list what is near you, allow it in Settings, Privacy & Security, Location Services.")
+                Text("Offgrid may not use your location. To list what is near you, allow it in Settings, Privacy & Security, Location Services.")
                     .foregroundStyle(.secondary)
                 Button("Open Settings") {
                     if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }

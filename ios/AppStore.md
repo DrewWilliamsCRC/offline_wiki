@@ -8,10 +8,11 @@ equivalent is `reader/play/listing.md`.
 
 ## App Information
 
-- **Name** (30 characters at most): `Offline Wiki Reader`. Keep "Wikipedia" out of the name,
-  subtitle and keywords: it is the Wikimedia Foundation's trademark, and Apple refuses
-  trademarked terms in keywords (guideline 2.3.7). Saying in the description that the app reads
-  Wikipedia is fine. On the Home Screen the app is called `Wiki Reader` (`CFBundleDisplayName`).
+- **Name** (30 characters at most): `Offgrid Encyclopedia`. Keep "Wikipedia", and "Wiki" on its
+  own, out of the name, subtitle and keywords: Apple rejected `Offline Wiki Reader` for using
+  Wikipedia's brand (guideline 4.1(c); see "Submissions" below), and refuses trademarked terms in
+  keywords (2.3.7). Saying in the description that the app reads Wikipedia is fine. Under its icon
+  the app is called `Offgrid` (`CFBundleDisplayName`), since the full name is cut short there.
 - **Subtitle** (30 at most): `Encyclopedia with no signal`
 - **Category:** Reference; secondary Education.
 - **Content rights:** the app contains third-party content (Wikipedia's articles, licensed CC
@@ -38,7 +39,7 @@ way to set it.
   No ads, no accounts, no tracking.
 
 - **Keywords** (100 at most, commas without spaces):
-  `offline,encyclopedia,wiki,reader,zim,reference,travel,airplane mode,no internet,library,articles`
+  `offline,encyclopedia,reader,zim,reference,travel,airplane mode,no internet,library,articles`
 
 - **Support URL:** https://github.com/DrewWilliamsCRC/offline_wiki/issues
 - **Marketing URL:** https://github.com/DrewWilliamsCRC/offline_wiki
@@ -46,7 +47,7 @@ way to set it.
 
 ### Description
 
-Wiki Reader puts English Wikipedia on your iPhone or iPad, and reads it with no network at all:
+Offgrid Encyclopedia puts English Wikipedia on your iPhone or iPad, and reads it with no network at all:
 on a plane, in the countryside, or anywhere the signal gives out.
 
 - Search titles as you type, with well-known articles first, or open one at random.
@@ -63,8 +64,8 @@ on a plane, in the countryside, or anywhere the signal gives out.
   when one is ready. Update to newer snapshots as they come out. Every file is checked before it
   is used.
 
-The content is Wikipedia's, packaged by Kiwix and licensed CC BY-SA 4.0. Wiki Reader is not made by
-or affiliated with the Wikimedia Foundation or Kiwix. It has no ads, accounts or tracking.
+The content is Wikipedia's, packaged by Kiwix and licensed CC BY-SA 4.0. Offgrid Encyclopedia is not
+made by or affiliated with the Wikimedia Foundation or Kiwix. It has no ads, accounts or tracking.
 
 ## App Review Information
 
@@ -75,11 +76,15 @@ or affiliated with the Wikimedia Foundation or Kiwix. It has no ads, accounts or
   being picked up, and was withdrawn on 2026-12-07. The App Store version, never released, was
   renamed 1.1 and submitted the same day with build 11, so the first release is 1.1. The notes
   below are 1.1's: they also tell the reviewer how to hear Listen in the background (the audio
-  background mode, which App Review checks under guideline 2.5.4) and why Nearby's location
-  prompt may not appear.
+  background mode, which App Review checks under guideline 2.5.4) and where Nearby is, with its
+  location prompt. (Every download has carried a list of places since 2026-11-29.) Apple then rejected 1.1 (build 11) under guideline 4.1(c): the name,
+  `Offline Wiki Reader`, used Wikipedia's brand. Build 12, still 1.1, is called Offgrid
+  Encyclopedia everywhere, and its search screen is headed with that name instead of "Wikipedia".
+  The bundle ID, the App Group and the `wikireader://` addresses keep their old names, so that
+  installed copies and people's shortcuts go on working.
 - **Notes:**
 
-  Wiki Reader reads Wikipedia from a file on the device. It needs no account, and uses the
+  Offgrid Encyclopedia reads Wikipedia from a file on the device. It needs no account, and uses the
   network only to download that file when asked.
 
   On first launch there is no Wikipedia yet. To try the app: tap "Download Wikipedia…", then
@@ -93,9 +98,9 @@ or affiliated with the Wikimedia Foundation or Kiwix. It has no ads, accounts or
   system's speech voices. Lock the screen or leave the app and it carries on reading, with play
   and pause on the Lock Screen. That is what the audio background mode is for.
 
-  Location: Nearby lists the articles about places around the reader. It appears on the search
-  screen only for a book that comes with a list of places, which none of the downloads offered
-  yet do. When it does, the location is used on the device only and never sent anywhere.
+  Location: Nearby, the location button at the top of the search screen, lists the articles about
+  places around the reader. The app asks for the location when Nearby is first opened, uses it on
+  the device only, and never sends it anywhere.
 
   The downloads come from this project's GitHub release (the list of books and the search
   indexes) and from download.kiwix.org (Wikipedia, Wikivoyage and Wiktionary themselves). The
@@ -132,8 +137,8 @@ names them:
 
 ## Screenshots
 
-Taken in the simulators by `ios/App/UITests/AppStoreScreenshots.swift`, against the full English
-Wikipedia, in the order the App Store shows them: an article (Paris, with its infobox), search
+Taken in the simulators by `ios/App/UITests/AppStoreScreenshots.swift`, on 2026-12-23 against
+Kiwix's "top" build of September 2026 (the full English Wikipedia works too), in the order the App Store shows them: an article (Paris, with its infobox), search
 results, the Sections menu, Saved and Recently read, and Downloads.
 
 - `AppStore/screenshots/iphone-*.png`: 6.9" iPhone (iPhone 17 Pro Max), 1320x2868.

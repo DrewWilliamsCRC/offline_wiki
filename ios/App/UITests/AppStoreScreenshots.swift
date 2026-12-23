@@ -1,6 +1,7 @@
 import XCTest
 
-/// Takes the App Store's screenshots (see ios/AppStore.md), against the full English Wikipedia.
+/// Takes the App Store's screenshots (see ios/AppStore.md), against the full English Wikipedia
+/// or Kiwix's "top" build.
 /// Run on a fresh app, so the lists hold only what this test reads, once on a 6.9" iPhone and once
 /// on a 13" iPad:
 ///   xcrun simctl uninstall <simulator> dev.offlinewiki.reader

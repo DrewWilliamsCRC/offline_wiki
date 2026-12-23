@@ -135,7 +135,7 @@ final class Speaker: NSObject, ObservableObject {
     private func showNowPlaying() {
         MPNowPlayingInfoCenter.default().nowPlayingInfo = [
             MPMediaItemPropertyTitle: title,
-            MPMediaItemPropertyArtist: section == title ? "Wiki Reader" : section,
+            MPMediaItemPropertyArtist: section == title ? "Offgrid Encyclopedia" : section,
             MPNowPlayingInfoPropertyPlaybackRate: paused ? 0.0 : 1.0,
         ]
     }

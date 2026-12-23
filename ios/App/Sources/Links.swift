@@ -1,7 +1,7 @@
 import Foundation
 import SwiftUI
 
-/// What another app, a shortcut or a link on the web can ask Wiki Reader to show, through its own
+/// What another app, a shortcut or a link on the web can ask Offgrid Encyclopedia to show, through its own
 /// addresses:
 ///   wikireader://article/<path>            an article, by its path in the file (`Capital_city`)
 ///   wikireader://article/<path>?wiki=<id>  the same in a book of that wiki (`wikivoyage_en`),

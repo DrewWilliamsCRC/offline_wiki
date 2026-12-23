@@ -10,7 +10,7 @@ settings:
     # Here rather than on the app, so that its widget extension always has the same numbers, as
     # App Store Connect requires. Raise them as CLAUDE.md says.
     MARKETING_VERSION: "1.1"
-    CURRENT_PROJECT_VERSION: "11"
+    CURRENT_PROJECT_VERSION: "12"
 packages:
   # The Swift package in this folder: the ZIM reader and title-index search.
   WikiCore:
@@ -59,7 +59,8 @@ targets:
     info:
       path: App/Widget/Info.plist
       properties:
-        CFBundleDisplayName: Wiki Reader
+        CFBundleDisplayName: Offgrid
+        CFBundleName: Offgrid
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
